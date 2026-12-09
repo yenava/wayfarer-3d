@@ -12,7 +12,7 @@ import {
 } from '../data/scheduleData.js?v=20261209q';
 import { REAL_PATHS, getPathMeta } from '../data/realPaths.js?v=20261209q';
 import { JapanMap3D } from './map3d.js?v=20261209q';
-import { enrichRoute, buildElevationProfile } from './routeIntelligence.js?v=20261209s';
+import { enrichRoute } from './routeIntelligence.js?v=20261209s';
 import {
   renderOverviewView as renderOverviewModule,
   renderTransitView as renderTransitModule,
@@ -57,7 +57,6 @@ const state = {
   showWalkRings: false,
   showDining: true,
   lightingMode: 'day', // 'day' | 'sunrise' | 'sunset' | 'twilight'
-  showElevation: false,
   basemapMode: 'clean', // 'clean' | 'gsi' | 'topo'
   userPickedBasemap: false,
   budgetTier: 'comfort',
@@ -245,7 +244,6 @@ function switchRoute(routeId) {
   renderDayStrip();
   renderSidebarSummary();
   renderTimeline();
-  renderElevationDrawer();
   renderTransitView();
   renderStaysView();
   renderBudgetView();
@@ -1479,109 +1477,10 @@ function setLightingMode(mode) {
 }
 
 // ============================================================================
-// 交互式路线海拔剖面抽屉（点击任意节点直接飞抵 3D/2D 地图对应景点）
-// ============================================================================
-function renderElevationDrawer() {
-  const drawer = document.getElementById('elevation-drawer');
-  if (!drawer || !currentRoute) return;
-
-  const profile = buildElevationProfile(currentRoute);
-  const nodes = profile.nodes || [];
-  if (!nodes.length) {
-    drawer.innerHTML = '';
-    return;
-  }
-
-  const W = 520;
-  const H = 104;
-  const padL = 28;
-  const padR = 22;
-  const padT = 18;
-  const padB = 22;
-  const innerW = W - padL - padR;
-  const innerH = H - padT - padB;
-  const maxE = Math.max(profile.maxElev, 200);
-
-  const pts = nodes.map((n, i) => {
-    const x = padL + (nodes.length === 1 ? innerW / 2 : (i / (nodes.length - 1)) * innerW);
-    const y = padT + innerH - (n.elevationM / maxE) * innerH;
-    return { ...n, x, y };
-  });
-
-  const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-  const areaPath = `${linePath} L${pts[pts.length - 1].x.toFixed(1)},${(padT + innerH).toFixed(1)} L${pts[0].x.toFixed(1)},${(padT + innerH).toFixed(1)} Z`;
-
-  const dotsSvg = pts
-    .map(
-      (p) => `
-        <g class="elev-node" data-elev-spot="${p.id}" data-elev-day="${p.day}" tabindex="0" role="button" aria-label="Day ${p.day} ${p.name} 海拔约 ${p.elevationM} 米">
-          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5" class="elev-dot" />
-          <text x="${p.x.toFixed(1)}" y="${(padT + innerH + 14).toFixed(1)}" text-anchor="middle" class="elev-day-lbl">D${p.day}</text>
-          <text x="${p.x.toFixed(1)}" y="${Math.max(11, p.y - 8).toFixed(1)}" text-anchor="middle" class="elev-val-lbl">${p.elevationM}m</text>
-        </g>
-      `
-    )
-    .join('');
-
-  drawer.innerHTML = `
-    <div class="elev-head">
-      <div class="elev-title">
-        <strong>⛰ 全程海拔与徒步起伏剖面</strong>
-        <span class="tabular">最高 ${profile.highestNode ? `${profile.highestNode.name} ~${profile.maxElev}m` : `${profile.maxElev}m`} · 沿线累计爬升 ~${profile.totalClimbM}m</span>
-      </div>
-      <button type="button" class="elev-close-btn" id="btn-elev-close" aria-label="收起海拔剖面">✕</button>
-    </div>
-    <svg class="elev-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="行程海拔起伏折线图">
-      <defs>
-        <linearGradient id="elevAreaGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#2B5B6C" stop-opacity="0.32" />
-          <stop offset="100%" stop-color="#2B5B6C" stop-opacity="0.02" />
-        </linearGradient>
-      </defs>
-      <line x1="${padL}" y1="${padT + innerH}" x2="${W - padR}" y2="${padT + innerH}" stroke="rgba(26,28,31,0.12)" stroke-width="1" />
-      <path d="${areaPath}" fill="url(#elevAreaGrad)" />
-      <path d="${linePath}" fill="none" stroke="#2B5B6C" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" />
-      ${dotsSvg}
-    </svg>
-    <div class="elev-foot">点击任意节点飞抵 3D 视角 · ${profile.note}</div>
-  `;
-
-  drawer.querySelector('#btn-elev-close')?.addEventListener('click', () => toggleElevationDrawer(false));
-  drawer.querySelectorAll('[data-elev-spot]').forEach((g) => {
-    const jump = () => {
-      const spId = g.dataset.elevSpot;
-      if (spotById.has(spId)) {
-        selectSpot(spId, { scrollList: true, flyTo: true });
-      }
-    };
-    g.addEventListener('click', jump);
-    g.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        jump();
-      }
-    });
-  });
-}
-
-function toggleElevationDrawer(forceState) {
-  const next = typeof forceState === 'boolean' ? forceState : !state.showElevation;
-  state.showElevation = next;
-  const drawer = document.getElementById('elevation-drawer');
-  const btn = document.getElementById('btn-elevation-toggle');
-  if (drawer) drawer.hidden = !next;
-  if (btn) {
-    btn.classList.toggle('is-active', next);
-    btn.setAttribute('aria-expanded', String(next));
-  }
-}
-
-// ============================================================================
 // 动态路线漫游演示（3D 模式：真实沿线低空飞行漫游；2D 模式：原版逐日漫游）
 // ============================================================================
 function startTour() {
   switchView('explore');
-  toggleElevationDrawer(false);
   state.tourActive = true;
   state.tourPlaying = true;
   state.tourIndex = 0;
@@ -2005,10 +1904,6 @@ function bindGlobalControls() {
     });
   });
 
-  document.getElementById('btn-elevation-toggle')?.addEventListener('click', () => {
-    toggleElevationDrawer();
-  });
-
   document.getElementById('btn-tour-toggle').addEventListener('click', () => {
     if (state.tourActive) {
       stopTour();
@@ -2116,7 +2011,6 @@ function bootstrap() {
   renderDayStrip();
   renderSidebarSummary();
   renderTimeline();
-  renderElevationDrawer();
   renderTransitView();
   renderStaysView();
   renderBudgetView();
