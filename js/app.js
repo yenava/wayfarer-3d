@@ -1147,21 +1147,39 @@ function selectDay(dayNum) {
   }
 }
 
+function switchMobilePane(pane) {
+  const workspace = document.querySelector('.explore-workspace');
+  if (!workspace || window.innerWidth > 820) return;
+  workspace.dataset.mobileActive = pane;
+  document.querySelectorAll('.mobile-split-btn').forEach((b) => {
+    b.classList.toggle('is-active', b.dataset.mobilePane === pane);
+  });
+  if (pane === 'map') {
+    setTimeout(() => {
+      if (map) map.invalidateSize();
+      if (map3d) map3d.resize();
+    }, 60);
+  }
+}
+
 function selectSpot(spotId, { scrollList = false, flyTo = true } = {}) {
   const spot = spotById.get(spotId);
   if (!spot) return;
 
   state.selectedEntity = { type: 'spot', id: spotId };
+  switchMobilePane('map');
   renderMapFeatures();
   highlightSidebarCard(`[data-spot-id="${spotId}"]`, scrollList);
   renderSpotlightSpot(spot);
 
   if (flyTo) {
-    if (state.mapEngine === '3d' && map3d) {
-      map3d.flyToLatLng(spot.coords, { zoom: 14.4, pitch: 60, bearing: -14, duration: 1000 });
-    } else if (map) {
-      map.flyTo(spot.coords, Math.max(map.getZoom(), 11.5), { duration: 0.85 });
-    }
+    setTimeout(() => {
+      if (state.mapEngine === '3d' && map3d) {
+        map3d.flyToLatLng(spot.coords, { zoom: 14.4, pitch: 60, bearing: -14, duration: 1000 });
+      } else if (map) {
+        map.flyTo(spot.coords, Math.max(map.getZoom(), 11.5), { duration: 0.85 });
+      }
+    }, window.innerWidth <= 820 ? 90 : 0);
   }
 }
 
@@ -1170,16 +1188,19 @@ function selectTransit(segId, { scrollList = false, fitMap = true } = {}) {
   if (!seg) return;
 
   state.selectedEntity = { type: 'transit', id: segId };
+  switchMobilePane('map');
   renderMapFeatures();
   highlightSidebarCard(`[data-transit-id="${segId}"]`, scrollList);
   renderSpotlightTransit(seg);
 
   if (fitMap) {
-    if (state.mapEngine === '3d' && map3d) {
-      map3d.fitPointsLatLng(getSegPath(seg), { pitch: 56, bearing: -10, padding: 88, maxZoom: 12, duration: 950 });
-    } else if (map) {
-      map.flyToBounds(L.latLngBounds(getSegPath(seg)), { padding: [76, 76], maxZoom: 11, duration: 0.85 });
-    }
+    setTimeout(() => {
+      if (state.mapEngine === '3d' && map3d) {
+        map3d.fitPointsLatLng(getSegPath(seg), { pitch: 56, bearing: -10, padding: 88, maxZoom: 12, duration: 950 });
+      } else if (map) {
+        map.flyToBounds(L.latLngBounds(getSegPath(seg)), { padding: [76, 76], maxZoom: 11, duration: 0.85 });
+      }
+    }, window.innerWidth <= 820 ? 90 : 0);
   }
 }
 
@@ -1195,15 +1216,18 @@ function selectStay(stayId, { fitMap = true, showRings = false } = {}) {
   }
 
   state.selectedEntity = { type: 'stay', id: stayId };
+  switchMobilePane('map');
   renderMapFeatures();
   renderSpotlightStay(stay);
 
   if (fitMap) {
-    if (state.mapEngine === '3d' && map3d) {
-      map3d.flyToLatLng(stay.coords, { zoom: 15.2, pitch: 62, bearing: -18, duration: 1000 });
-    } else if (map) {
-      map.flyTo(stay.coords, 14, { duration: 0.85 });
-    }
+    setTimeout(() => {
+      if (state.mapEngine === '3d' && map3d) {
+        map3d.flyToLatLng(stay.coords, { zoom: 15.2, pitch: 62, bearing: -18, duration: 1000 });
+      } else if (map) {
+        map.flyTo(stay.coords, 14, { duration: 0.85 });
+      }
+    }, window.innerWidth <= 820 ? 90 : 0);
   }
 }
 
@@ -1212,15 +1236,18 @@ function selectDining(diningId, { flyTo = true } = {}) {
   if (!dn) return;
 
   state.selectedEntity = { type: 'dining', id: diningId };
+  switchMobilePane('map');
   renderMapFeatures();
   renderSpotlightDining(dn);
 
   if (flyTo && dn.coords) {
-    if (state.mapEngine === '3d' && map3d) {
-      map3d.flyToLatLng(dn.coords, { zoom: 15.4, pitch: 58, bearing: -12, duration: 950 });
-    } else if (map) {
-      map.flyTo(dn.coords, 15, { duration: 0.85 });
-    }
+    setTimeout(() => {
+      if (state.mapEngine === '3d' && map3d) {
+        map3d.flyToLatLng(dn.coords, { zoom: 15.4, pitch: 58, bearing: -12, duration: 950 });
+      } else if (map) {
+        map.flyTo(dn.coords, 15, { duration: 0.85 });
+      }
+    }, window.innerWidth <= 820 ? 90 : 0);
   }
 }
 
@@ -1481,6 +1508,7 @@ function setLightingMode(mode) {
 // ============================================================================
 function startTour() {
   switchView('explore');
+  switchMobilePane('map');
   state.tourActive = true;
   state.tourPlaying = true;
   state.tourIndex = 0;
