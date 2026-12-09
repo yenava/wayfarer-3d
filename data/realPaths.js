@@ -60,3 +60,56 @@ export const REAL_PATHS = {
   'seg-nagoya-ngo': CORRIDORS.nagoya_ngo,
   'seg-ngo-hkg': CORRIDORS.ngo_hkg,
 };
+
+/**
+ * 轨迹精度与来源元信息（诚实区分真实公路轨迹与铁路/缆车示意走廊，避免将 OSRM driving 包装成精确铁轨）
+ */
+export function getPathMeta(seg) {
+  if (!seg) {
+    return { source: 'unknown', accuracy: 'schematic', label: '示意路线', isExactTrack: false };
+  }
+  if (seg.trackMeta) return seg.trackMeta;
+  if (seg.isFlight || seg.mode === 'flight') {
+    return {
+      source: 'great_circle',
+      accuracy: 'flight_arc',
+      label: '大圆航线示意',
+      isExactTrack: false,
+      note: '按起降机场经纬度计算的大圆球面航线示意，非实时空管航路。',
+    };
+  }
+  const hasRealPath = Boolean(REAL_PATHS[seg.id]);
+  if (seg.mode === 'bus') {
+    return hasRealPath
+      ? {
+          source: 'osrm_driving',
+          accuracy: 'road_actual',
+          label: 'OSRM 真实公路轨迹',
+          isExactTrack: true,
+          note: '基于 OpenStreetMap 公路网由 OSRM 路由生成并经抽稀的真实道路几何。',
+        }
+      : {
+          source: 'manual_waypoints',
+          accuracy: 'schematic',
+          label: '公路示意折线',
+          isExactTrack: false,
+          note: '未抓取 OSRM 轨迹，使用起终点与关键途经点示意。',
+        };
+  }
+  // 铁路 / 新干线 / 电铁 / 缆车：明确标识为沿线走廊示意，绝不将公路路由误标为真实铁轨
+  return hasRealPath
+    ? {
+        source: 'corridor_approximation',
+        accuracy: 'schematic_corridor',
+        label: '铁路走廊示意（基于沿线地理走廊）',
+        isExactTrack: false,
+        note: '铁路/缆车段无公开 OSRM 铁路路由，采用沿线河谷/干道地理走廊作视觉近似，精确线路请以铁路官方图为准。',
+      }
+    : {
+        source: 'manual_waypoints',
+        accuracy: 'schematic',
+        label: '铁路示意折线',
+        isExactTrack: false,
+        note: '基于主要停靠站点坐标绘制的示意折线。',
+      };
+}

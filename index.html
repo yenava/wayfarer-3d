@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>雪国与暖泉 · 2027春节日本10日交互路线</title>
-  <meta name="description" content="2027年春节从香港出发，夫妻首次出国10天9晚日本关西古都、飞驒雪国与双名泉秘汤交互式路线规划应用。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23C6422F'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' fill='%23fff' font-family='serif'%3E%E6%97%85%3C/text%3E%3C/svg%3E" />
+  <title>Wayfarer3D · AI 旅行沙盘与 3D 交互路线漫游</title>
+  <meta name="description" content="AI 旅行沙盘——在出发之前，把整趟旅行先走一遍。支持 3D 真实山脉地形、城区建筑、电影级沿线漫游、行程强度评估、住宿美食、精细预算与行前预约管理。" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,7 +16,7 @@
 
   <link rel="stylesheet" href="./assets/vendor/leaflet.css" />
   <link rel="stylesheet" href="./assets/vendor/maplibre-gl.css" />
-  <link rel="stylesheet" href="./styles/app.css?v=20261209n" />
+  <link rel="stylesheet" href="./styles/app.css?v=20261209t" />
 </head>
 <body>
   <div class="app-shell">
@@ -48,10 +49,12 @@
       </div>
 
       <nav class="view-tabs" aria-label="视图切换" role="tablist">
+        <button type="button" class="view-tab" role="tab" aria-selected="false" data-view="overview">旅行概览</button>
         <button type="button" class="view-tab is-active" role="tab" aria-selected="true" data-view="explore">行程地图</button>
-        <button type="button" class="view-tab" role="tab" aria-selected="false" data-view="transit">交通全景</button>
-        <button type="button" class="view-tab" role="tab" aria-selected="false" data-view="stays">住宿温泉</button>
-        <button type="button" class="view-tab" role="tab" aria-selected="false" data-view="budget">预算清单</button>
+        <button type="button" class="view-tab" role="tab" aria-selected="false" data-view="transit">交通出行</button>
+        <button type="button" class="view-tab" role="tab" aria-selected="false" data-view="stays">住宿美食</button>
+        <button type="button" class="view-tab" role="tab" aria-selected="false" data-view="budget">旅行预算</button>
+        <button type="button" class="view-tab" role="tab" aria-selected="false" data-view="prep">行前准备</button>
       </nav>
 
       <div class="topbar-actions">
@@ -95,13 +98,16 @@
                 <button type="button" class="engine-btn is-active" data-engine="3d">3D 地貌</button>
               </div>
               <div class="preset-bar" role="group" aria-label="地图视角切换">
-                <button type="button" class="preset-btn is-active" data-preset="japan">日本全景</button>
+                <button type="button" class="preset-btn is-active" data-preset="japan">全景</button>
                 <button type="button" class="preset-btn is-3d-only" id="btn-fuji-3d" data-preset="fuji3d">3D 富士山</button>
                 <button type="button" class="preset-btn" data-preset="snow">雪国温泉</button>
                 <button type="button" class="preset-btn" data-preset="kansai">关西古都</button>
-                <button type="button" class="preset-btn" data-preset="flight">含香港航线</button>
+                <button type="button" class="preset-btn" data-preset="flight">含航线</button>
+                <button type="button" class="preset-btn" id="btn-elevation-toggle" aria-expanded="false">海拔剖面</button>
               </div>
             </div>
+            <!-- 按需展开的交互式路线海拔剖面图 -->
+            <div class="elevation-drawer" id="elevation-drawer" hidden></div>
             <div class="map-legend-inline" aria-label="路线图例">
               <span><i class="swatch" style="--c:#C6422F"></i>新干线</span>
               <span><i class="swatch" style="--c:#2B5B6C"></i>飞驒观景线</span>
@@ -123,25 +129,39 @@
                 </div>
               </div>
               <div class="popover-section" id="popover-3d-section">
-                <div class="popover-title">3D 地貌与建筑</div>
+                <div class="popover-title">3D 地貌与自然光照</div>
                 <label class="popover-check">
                   <input type="checkbox" id="toggle-3d-terrain" checked />
-                  <span>3D 真实山脉地形（富士山/阿尔卑斯）</span>
+                  <span>3D 真实山脉地形（DEM 高程）</span>
                 </label>
                 <label class="popover-check">
                   <input type="checkbox" id="toggle-3d-buildings" checked />
                   <span>3D 城区立体建筑（放大可见）</span>
                 </label>
+                <div class="lighting-options" role="group" aria-label="自然光照模拟">
+                  <button type="button" class="light-opt is-active" data-light="day">正午</button>
+                  <button type="button" class="light-opt" data-light="sunrise">日出</button>
+                  <button type="button" class="light-opt" data-light="sunset">日落</button>
+                  <button type="button" class="light-opt" data-light="twilight">暮色</button>
+                </div>
               </div>
               <div class="popover-section">
-                <div class="popover-title">叠加信息</div>
+                <div class="popover-title">沙盘决策叠加层</div>
                 <label class="popover-check">
                   <input type="checkbox" id="toggle-labels" checked />
-                  <span>显示距离与耗时</span>
+                  <span>显示距离与耗时标牌</span>
                 </label>
                 <label class="popover-check">
                   <input type="checkbox" id="toggle-stays" checked />
-                  <span>显示住宿与温泉点</span>
+                  <span>显示下榻酒店位置</span>
+                </label>
+                <label class="popover-check">
+                  <input type="checkbox" id="toggle-walk-rings" />
+                  <span>酒店步行圈（500m / 1km）</span>
+                </label>
+                <label class="popover-check">
+                  <input type="checkbox" id="toggle-dining" checked />
+                  <span>周边推荐餐厅（放大可见）</span>
                 </label>
               </div>
             </div>
@@ -191,19 +211,29 @@
       </div>
     </main>
 
-    <!-- 视图二：交通路程与风景全景 -->
+    <!-- 视图零：旅行概览（全局决策看板） -->
+    <section id="view-overview" class="view-panel scrollable-page" role="tabpanel" hidden>
+      <div class="page-container" id="overview-content"></div>
+    </section>
+
+    <!-- 视图二：交通出行与门到门接驳 -->
     <section id="view-transit" class="view-panel scrollable-page" role="tabpanel" hidden>
       <div class="page-container" id="transit-content"></div>
     </section>
 
-    <!-- 视图三：住宿与双温泉全景 -->
+    <!-- 视图三：住宿区位与沿线美食 -->
     <section id="view-stays" class="view-panel scrollable-page" role="tabpanel" hidden>
       <div class="page-container" id="stays-content"></div>
     </section>
 
-    <!-- 视图四：动态预算分配与首次出国筹备清单 -->
+    <!-- 视图四：精细旅行预算与记账 -->
     <section id="view-budget" class="view-panel scrollable-page" role="tabpanel" hidden>
       <div class="page-container" id="budget-content"></div>
+    </section>
+
+    <!-- 视图五：行前准备（预约中心、风险预案与实用手册） -->
+    <section id="view-prep" class="view-panel scrollable-page" role="tabpanel" hidden>
+      <div class="page-container" id="prep-content"></div>
     </section>
   </div>
 
@@ -214,6 +244,6 @@
 
   <script src="./assets/vendor/leaflet.js"></script>
   <script src="./assets/vendor/maplibre-gl.js"></script>
-  <script type="module" src="./js/app.js?v=20261209p"></script>
+  <script type="module" src="./js/app.js?v=20261209t"></script>
 </body>
 </html>

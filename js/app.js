@@ -3,32 +3,61 @@ import {
   DEFAULT_ROUTE_ID,
   TRANSPORT_MODES,
   MAP_PRESETS,
-  FIRST_TIME_CHECKLIST,
-} from '../data/routesData.js?v=20261209p';
+} from '../data/routesData.js?v=20261209q';
 import {
   DOOR_TO_DOOR_DATA,
   ROUTE_SCHEDULES,
   buildGoogleMapsDirUrl,
   buildGoogleMapsPlaceUrl,
-} from '../data/scheduleData.js?v=20261209p';
-import { REAL_PATHS } from '../data/realPaths.js?v=20261209p';
-import { JapanMap3D } from './map3d.js?v=20261209n';
+} from '../data/scheduleData.js?v=20261209q';
+import { REAL_PATHS, getPathMeta } from '../data/realPaths.js?v=20261209q';
+import { JapanMap3D } from './map3d.js?v=20261209q';
+import { enrichRoute, buildElevationProfile } from './routeIntelligence.js?v=20261209s';
+import {
+  renderOverviewView as renderOverviewModule,
+  renderTransitView as renderTransitModule,
+  renderStaysDiningView as renderStaysDiningModule,
+  renderBudgetView as renderBudgetModule,
+  renderPrepView as renderPrepModule,
+  buildSpotGuideHtml,
+} from './views.js?v=20261209t';
 
 function getSegPath(seg) {
   return (seg && REAL_PATHS[seg.id]) || seg.path;
 }
 
+function loadJsonState(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveJsonState(key, data) {
+  try {
+    localStorage.setItem(key, JSON.stringify(data));
+  } catch {
+    // 忽略隐私模式限制
+  }
+}
+
 // ============================================================================
-// 全局状态（支持多路线方案一键切换 + 2D / 3D 双引擎地图切换）
+// 全局状态（AI 旅行沙盘：多路线切换 + 2D/3D 双引擎 + 六大模块 + 本地持久化）
 // ============================================================================
 const state = {
   routeId: loadRouteState(),
   mapEngine: loadMapEngineState(), // '3d' | '2d'
-  activeView: 'explore',
+  activeView: 'explore', // 'overview' | 'explore' | 'transit' | 'stays' | 'budget' | 'prep'
   selectedDay: 'all', // 'all' | 1..11
-  selectedEntity: null, // { type: 'spot'|'transit'|'stay', id: string }
+  selectedEntity: null, // { type: 'spot'|'transit'|'stay'|'dining', id: string }
   showLabels: true,
   showStays: true,
+  showWalkRings: false,
+  showDining: true,
+  lightingMode: 'day', // 'day' | 'sunrise' | 'sunset' | 'twilight'
+  showElevation: false,
   basemapMode: 'clean', // 'clean' | 'gsi' | 'topo'
   userPickedBasemap: false,
   budgetTier: 'comfort',
@@ -39,17 +68,24 @@ const state = {
   tourSpeed: 1,
   tourTimer: null,
   checklist: loadChecklistState(),
+  reservations: loadJsonState('wayfarer3d-reservations-v1'),
+  budgetOverrides: loadJsonState('wayfarer3d-budget-v1'),
 };
 
 // 当前激活路线的动态索引（切换路线时重建）
-let currentRoute = ROUTES[state.routeId] || ROUTES[DEFAULT_ROUTE_ID];
+let currentRoute = null;
 let allSpots = [];
 let spotById = new Map();
 let stayById = new Map();
 let transitById = new Map();
+let diningById = new Map();
 
 function rebuildRouteIndex() {
-  currentRoute = ROUTES[state.routeId] || ROUTES[DEFAULT_ROUTE_ID];
+  const rawRoute = ROUTES[state.routeId] || ROUTES[DEFAULT_ROUTE_ID];
+  currentRoute = enrichRoute(rawRoute, {
+    schedules: ROUTE_SCHEDULES,
+    doorToDoor: DOOR_TO_DOOR_DATA,
+  });
   allSpots = [];
   currentRoute.days.forEach((d) => {
     d.spots.forEach((s, idx) => {
@@ -58,7 +94,7 @@ function rebuildRouteIndex() {
         day: d.day,
         dayDate: d.date,
         dayLunar: d.lunar,
-        dayColor: d.themeColor,
+        dayColor: d.themeColor || d.color || '#C6422F',
         dayCity: d.city,
         orderInTrip: allSpots.length + 1,
         idxInDay: idx,
@@ -68,6 +104,7 @@ function rebuildRouteIndex() {
   spotById = new Map(allSpots.map((s) => [s.id, s]));
   stayById = new Map(currentRoute.stays.map((s) => [s.id, s]));
   transitById = new Map(currentRoute.transit.map((t) => [t.id, t]));
+  diningById = new Map((currentRoute.dining || []).map((dn) => [dn.id, dn]));
 }
 
 // Leaflet 2D 图层引用 & MapLibre 3D 引擎引用
@@ -204,17 +241,24 @@ function switchRoute(routeId) {
 
   updateHeaderMeta();
   renderRouteSwitcher();
+  renderOverviewView();
   renderDayStrip();
   renderSidebarSummary();
   renderTimeline();
+  renderElevationDrawer();
   renderTransitView();
   renderStaysView();
   renderBudgetView();
+  renderPrepView();
   hideSpotlight();
 
   if (map || map3d) {
     renderMapFeatures();
-    applyMapPreset('japan', true);
+    if (state.activeView === 'explore') {
+      applyMapPreset('japan', true);
+    } else {
+      state.pendingMapPreset = 'japan';
+    }
   }
 }
 
@@ -416,6 +460,9 @@ function build3DRenderPayload() {
     selectedEntity: state.selectedEntity,
     showLabels: state.showLabels,
     showStays: state.showStays,
+    showWalkRings: state.showWalkRings,
+    showDining: state.showDining,
+    lightingMode: state.lightingMode,
     transportModes: TRANSPORT_MODES,
     getSegPath,
     getLabelCoord: getLabelOffsetCoord,
@@ -429,6 +476,7 @@ function ensureMap3D() {
     onSelectSpot: (spotId) => selectSpot(spotId, { scrollList: true, flyTo: true }),
     onSelectTransit: (segId) => selectTransit(segId, { scrollList: true, fitMap: true }),
     onSelectStay: (stayId) => selectStay(stayId, { fitMap: true }),
+    onSelectDining: (diningId) => selectDining(diningId, { flyTo: true }),
     onOpenSpotLightbox: (spotId) => openLightbox(spotId),
   });
   const initBounds = currentRoute.meta.mapBounds || MAP_PRESETS.japan.bounds;
@@ -554,11 +602,15 @@ function renderMapFeatures() {
     }
   });
 
-  // 2. 住宿与温泉标记（放大/单日视角）
+  // 2. 住宿与温泉标记（放大/单日视角）+ 可选 500m / 1km 步行可达圈
   if (state.showStays && detailed) {
     currentRoute.stays.forEach((stay) => {
       const isSelected = state.selectedEntity?.type === 'stay' && state.selectedEntity.id === stay.id;
       const isOnsen = stay.id.includes('gero') || stay.id.includes('takayama') || stay.id.includes('fuji') || stay.id.includes('hakone') || stay.id.includes('matsumoto');
+      if (state.showWalkRings) {
+        L.circle(stay.coords, { radius: 1000, color: '#2B5B6C', weight: 1, dashArray: '4 4', fillColor: '#2B5B6C', fillOpacity: 0.06, interactive: false }).addTo(layers.stays);
+        L.circle(stay.coords, { radius: 500, color: '#C87D32', weight: 1.2, fillColor: '#C87D32', fillOpacity: 0.1, interactive: false }).addTo(layers.stays);
+      }
       const icon = L.divIcon({
         className: 'leaflet-div-reset',
         html: `<div class="custom-stay-pin ${isSelected ? 'is-active' : ''}" title="${stay.name}">${isOnsen ? '♨️' : '🏨'}</div>`,
@@ -567,6 +619,25 @@ function renderMapFeatures() {
       });
       const marker = L.marker(stay.coords, { icon, zIndexOffset: isSelected ? 700 : 200 }).addTo(layers.stays);
       marker.on('click', () => selectStay(stay.id, { fitMap: true }));
+    });
+  }
+
+  // 2.5 顺路周边餐厅点标（放大/单日视角）
+  if (state.showDining && detailed && Array.isArray(currentRoute.dining)) {
+    const diningToShow = state.selectedDay === 'all'
+      ? currentRoute.dining
+      : currentRoute.dining.filter((dn) => dn.day === state.selectedDay || !dn.day);
+    diningToShow.forEach((dn) => {
+      if (!dn.coords) return;
+      const isSelected = state.selectedEntity?.type === 'dining' && state.selectedEntity.id === dn.id;
+      const icon = L.divIcon({
+        className: 'leaflet-div-reset',
+        html: `<div class="ml-dining-pin ${isSelected ? 'is-active' : ''}" title="${dn.name}">🍽</div>`,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
+      });
+      const marker = L.marker(dn.coords, { icon, zIndexOffset: isSelected ? 750 : 260 }).addTo(layers.stays);
+      marker.on('click', () => selectDining(dn.id, { flyTo: true }));
     });
   }
 
@@ -762,21 +833,34 @@ function renderDayStrip() {
 function renderSidebarSummary() {
   const box = document.getElementById('sidebar-summary');
   const m = currentRoute.meta;
+  const inten = currentRoute.intensity;
   if (state.selectedDay === 'all') {
     box.innerHTML = `
       <div class="summary-compact-line">
-        <span><strong>${m.stayCountLabel}</strong> · ${m.luggageHighlight.split('，')[0]}</span>
-        <span class="tabular" style="color:var(--accent-torii);font-weight:600;">人均约 ${formatRmb(m.budgetPerPerson)}</span>
+        <span><strong>${m.stayCountLabel || `${currentRoute.stays.length} 宿`}</strong> · 日均步行 ${inten.avgDailyWalkKm}km · ${inten.overallPaceLabel}</span>
+        <span class="tabular" style="color:var(--accent-torii);font-weight:600;">人均约 ${formatRmb(m.budgetPerPersonRmb)}</span>
       </div>
     `;
   } else {
     const d = currentRoute.days.find((x) => x.day === state.selectedDay);
+    const di = inten.days.find((x) => x.day === state.selectedDay);
     box.innerHTML = `
       <div class="summary-day-head">
         <h2 class="summary-title">Day ${d.day} · ${d.city}</h2>
-        <span class="summary-weather">${d.weather.split(' · ')[0]}</span>
+        <span class="summary-weather">${d.weather ? d.weather.split(' · ')[0] : ''}</span>
       </div>
-      <p class="summary-desc">${d.headline}。${d.pace}。</p>
+      <p class="summary-desc">${d.headline}。</p>
+      ${
+        di
+          ? `<div class="summary-intensity-row tabular">
+              <span class="pace-dot is-${di.fatigueLevel}"></span>
+              <span>强度 ${di.fatigueScore}（${di.fatigueLabel}）</span>
+              <span>· 步行约 ${di.walkKm}km</span>
+              ${di.transitHours > 0 ? `<span>· 车程 ${di.transitHours}h</span>` : ''}
+              ${di.ascentM > 30 ? `<span>· 爬升 ${di.ascentM}m</span>` : ''}
+            </div>`
+          : ''
+      }
     `;
   }
 }
@@ -988,12 +1072,18 @@ function renderTimeline() {
         ? `<button type="button" class="day-expand-link" data-open-day="${d.day}">查看 D${d.day} 完整步程与餐食时刻 →</button>`
         : '';
 
+      const dayStat = currentRoute.intensity?.days?.find((x) => x.day === d.day);
+      const pacePill = dayStat
+        ? `<span class="day-pace-chip is-${dayStat.fatigueLevel}" title="强度分 ${dayStat.fatigueScore} · 步行约 ${dayStat.walkKm}km${dayStat.transitHours > 0 ? ` · 交通 ${dayStat.transitHours}h` : ''}">${dayStat.fatigueLevel === 'high' ? '偏累' : dayStat.fatigueLevel === 'moderate' ? '适中' : '轻松'}</span>`
+        : '';
+
       return `
         <section class="day-block" data-day-block="${d.day}">
           <div class="day-header-bar" data-select-day="${d.day}" role="button" tabindex="0">
             <div class="day-header-left">
               <span class="day-num-dot" style="background:${d.themeColor}">D${d.day}</span>
               <span class="day-header-city">${d.city}</span>
+              ${pacePill}
             </div>
             <span class="day-header-date">${d.date.split(' · ')[0]} · ${d.lunar}</span>
           </div>
@@ -1095,9 +1185,16 @@ function selectTransit(segId, { scrollList = false, fitMap = true } = {}) {
   }
 }
 
-function selectStay(stayId, { fitMap = true } = {}) {
+function selectStay(stayId, { fitMap = true, showRings = false } = {}) {
   const stay = stayById.get(stayId);
   if (!stay) return;
+
+  if (showRings && !state.showWalkRings) {
+    state.showWalkRings = true;
+    const chk = document.getElementById('toggle-walk-rings');
+    if (chk) chk.checked = true;
+    if (map3d) map3d.setWalkRingsEnabled(true);
+  }
 
   state.selectedEntity = { type: 'stay', id: stayId };
   renderMapFeatures();
@@ -1107,7 +1204,24 @@ function selectStay(stayId, { fitMap = true } = {}) {
     if (state.mapEngine === '3d' && map3d) {
       map3d.flyToLatLng(stay.coords, { zoom: 15.2, pitch: 62, bearing: -18, duration: 1000 });
     } else if (map) {
-      map.flyTo(stay.coords, 13, { duration: 0.85 });
+      map.flyTo(stay.coords, 14, { duration: 0.85 });
+    }
+  }
+}
+
+function selectDining(diningId, { flyTo = true } = {}) {
+  const dn = diningById.get(diningId);
+  if (!dn) return;
+
+  state.selectedEntity = { type: 'dining', id: diningId };
+  renderMapFeatures();
+  renderSpotlightDining(dn);
+
+  if (flyTo && dn.coords) {
+    if (state.mapEngine === '3d' && map3d) {
+      map3d.flyToLatLng(dn.coords, { zoom: 15.4, pitch: 58, bearing: -12, duration: 950 });
+    } else if (map) {
+      map.flyTo(dn.coords, 15, { duration: 0.85 });
     }
   }
 }
@@ -1145,13 +1259,11 @@ function renderSpotlightSpot(spot) {
     <div class="spotlight-body">
       <h3 class="spotlight-title">${spot.name}</h3>
       <p class="spotlight-jp">${spot.jpName} · ${spot.stayDuration}</p>
+      ${buildSpotGuideHtml(spot, true)}
       <p class="spotlight-summary">${spot.summary}</p>
-      <ul class="spotlight-list">
-        ${spot.highlights.map((h) => `<li>${h}</li>`).join('')}
-      </ul>
-      <div class="spotlight-tip"><strong>贴士：</strong>${spot.tips}</div>
+      <div class="spotlight-tip"><strong>避坑贴士：</strong>${spot.guide?.pitfalls || spot.tips}</div>
       <div class="spotlight-actions">
-        <button type="button" class="btn-outline" id="btn-open-lightbox">查看大图</button>
+        <button type="button" class="btn-outline" id="btn-open-lightbox">深度攻略 &amp; 机位</button>
         <a class="btn-outline btn-gmaps" href="${getSpotMapsUrl(spot)}" target="_blank" rel="noopener noreferrer">Google 导航 ↗</a>
         <button type="button" class="btn-outline" id="btn-focus-day">Day ${spot.day}</button>
       </div>
@@ -1175,6 +1287,8 @@ function renderSpotlightTransit(seg) {
           : './assets/photos/nankai_rapit.jpg';
 
   const d2d = DOOR_TO_DOOR_DATA[seg.id];
+  const ex = seg.extras || {};
+  const pathMeta = ex.pathMeta || getPathMeta(seg);
   const gmapsUrl = getTransitMapsUrl(seg);
   const card = document.getElementById('spotlight-card');
   card.hidden = false;
@@ -1186,18 +1300,27 @@ function renderSpotlightTransit(seg) {
     </div>
     <div class="spotlight-body">
       <h3 class="spotlight-title">${seg.fromName} → ${seg.toName}</h3>
-      <p class="spotlight-jp">${seg.lineName}</p>
-      <div class="summary-stats" style="margin:0 0 10px;">
-        <span class="stat-chip tabular">${modeInfo.icon} ${seg.distanceKm} km</span>
-        <span class="stat-chip tabular">${d2d ? d2d.doorDuration : `耗时 ${seg.duration}`}</span>
+      <p class="spotlight-jp">${seg.lineName.replace(/[·•]\s*门到门\s*[^）)]+/g, '').trim()}</p>
+      <div class="summary-stats" style="margin:0 0 8px;">
+        <span class="stat-chip tabular">${modeInfo.icon} ${seg.distanceKm} km · ${d2d ? d2d.doorDuration : seg.duration}</span>
         <span class="stat-chip tabular">约 ${formatRmb(seg.costRmb)}/人</span>
       </div>
-      ${d2d ? buildDoorToDoorStepsHtml(d2d, true) : ''}
-      <p class="spotlight-summary"><strong>沿途窗景（${formatStars(seg.scenicStars)}）：</strong>${seg.scenicNote}</p>
-      <div class="spotlight-tip"><strong>乘车建议：</strong>${seg.bookingNote}</div>
+      <p class="spotlight-summary">${seg.scenicNote}</p>
+      ${
+        d2d
+          ? `<details class="stay-more-details" style="margin-bottom:8px;">
+              <summary class="stay-more-summary"><span>门到门步程（${d2d.steps.length} 步）与座位 / 末班</span><span class="stay-more-chev">▾</span></summary>
+              <div class="stay-more-body">
+                ${buildDoorToDoorStepsHtml(d2d, true)}
+                <div class="stay-fact-row"><span class="stay-fact-lbl">座位</span><span class="stay-fact-val">${ex.seatTip || seg.bookingNote}</span></div>
+                <div class="stay-fact-row"><span class="stay-fact-lbl">末班</span><span class="stay-fact-val">${ex.lastService || '请复核当日时刻'}</span></div>
+              </div>
+            </details>`
+          : `<div class="spotlight-tip">${ex.seatTip || seg.bookingNote}</div>`
+      }
       <div class="spotlight-actions">
-        ${!seg.isFlight ? `<a class="btn-outline btn-gmaps" href="${gmapsUrl}" target="_blank" rel="noopener noreferrer">Google 地图路线 ↗</a>` : ''}
-        <button type="button" class="btn-outline" id="btn-goto-transit-tab">查看全程交通</button>
+        ${!seg.isFlight ? `<a class="btn-outline btn-gmaps" href="${gmapsUrl}" target="_blank" rel="noopener noreferrer">Google 路线 ↗</a>` : ''}
+        <button type="button" class="btn-outline" id="btn-goto-transit-tab">交通出行详情</button>
       </div>
     </div>
   `;
@@ -1207,6 +1330,7 @@ function renderSpotlightTransit(seg) {
 }
 
 function renderSpotlightStay(stay) {
+  const d = stay.details || {};
   const card = document.getElementById('spotlight-card');
   card.hidden = false;
   card.innerHTML = `
@@ -1218,25 +1342,63 @@ function renderSpotlightStay(stay) {
     <div class="spotlight-body">
       <h3 class="spotlight-title">${stay.name}</h3>
       <p class="spotlight-jp">${stay.jpName} · ${stay.city}</p>
-      <div class="stay-tags" style="margin-bottom:10px;">
-        ${stay.tags
+      <div class="stay-tags" style="margin-bottom:8px;">
+        ${(stay.tags || [])
           .map(
             (t) =>
-              `<span class="tag-pill ${t.includes('温泉') || t.includes('私汤') || t.includes('一泊') || t.includes('连住') ? 'is-onsen' : ''}">${t}</span>`
+              `<span class="tag-pill ${/温泉|私汤|一泊|连住/.test(t) ? 'is-onsen' : ''}">${t}</span>`
           )
           .join('')}
       </div>
       <p class="spotlight-summary">${stay.highlight}</p>
-      <div class="spotlight-tip"><strong>携程实测房费：</strong>双人间 ${formatRmb(stay.pricePerRoomRmb)}/晚（<strong>人均 ${formatRmb(stay.pricePerPersonRmb)}/晚</strong>）。${stay.bookingTip}</div>
+      <div class="spotlight-tip">
+        <strong>参考房费与税费：</strong>双人间 ${formatRmb(stay.pricePerRoomRmb)}/晚（<strong>人均 ${formatRmb(stay.pricePerPersonRmb)}/晚</strong>）。${d.roomSpec || ''}；${d.extraTaxes || ''}
+      </div>
       <div class="spotlight-actions">
-        <a class="btn-outline btn-gmaps" href="${buildGoogleMapsPlaceUrl(stay.jpName || stay.name)}" target="_blank" rel="noopener noreferrer">Google 地图查看 ↗</a>
-        <button type="button" class="btn-outline" id="btn-goto-stays-tab">全部 ${currentRoute.stays.length} 处住宿</button>
+        <button type="button" class="btn-outline" id="btn-toggle-stay-rings">${state.showWalkRings ? '隐藏步行圈' : '显示步行圈'}</button>
+        <a class="btn-outline btn-gmaps" href="${buildGoogleMapsPlaceUrl(stay.jpName || stay.name)}" target="_blank" rel="noopener noreferrer">Google 地图 ↗</a>
+        <button type="button" class="btn-outline" id="btn-goto-stays-tab">住宿美食详评</button>
       </div>
     </div>
   `;
 
   card.querySelector('#btn-close-spotlight').addEventListener('click', hideSpotlight);
   card.querySelector('#btn-goto-stays-tab').addEventListener('click', () => switchView('stays'));
+  card.querySelector('#btn-toggle-stay-rings').addEventListener('click', () => {
+    setWalkRingsEnabled(!state.showWalkRings);
+    renderSpotlightStay(stay);
+  });
+}
+
+function renderSpotlightDining(dn) {
+  const card = document.getElementById('spotlight-card');
+  card.hidden = false;
+  card.innerHTML = `
+    <div class="spotlight-hero">
+      <img src="${dn.photo}" alt="${dn.name}" />
+      <button type="button" class="spotlight-close" id="btn-close-spotlight" aria-label="关闭详情">✕</button>
+      <span class="spotlight-badge-overlay">🍽 ${dn.category}</span>
+    </div>
+    <div class="spotlight-body">
+      <h3 class="spotlight-title">${dn.name}</h3>
+      <p class="spotlight-jp">${dn.jpName} · 人均约 ${formatRmb(dn.priceRmb)} (${dn.priceLocal})</p>
+      <div class="dining-dishes" style="margin-bottom:8px;">
+        ${(dn.signatureDishes || []).map((s) => `<span class="dish-pill">🍽 ${s}</span>`).join('')}
+      </div>
+      <p class="spotlight-summary"><strong>顺路动线：</strong>${dn.routeFit}</p>
+      <div class="spotlight-tip">
+        <strong>营业与排队：</strong>${dn.openHours} · ${dn.queueLevel}（${dn.reservationNote}）。<br/>
+        <strong>备选：</strong>${dn.backup}
+      </div>
+      <div class="spotlight-actions">
+        <a class="btn-outline btn-gmaps" href="${buildGoogleMapsPlaceUrl(dn.jpName || dn.name)}" target="_blank" rel="noopener noreferrer">Google 导航 ↗</a>
+        <button type="button" class="btn-outline" id="btn-goto-dining-tab">全部沿线餐厅</button>
+      </div>
+    </div>
+  `;
+
+  card.querySelector('#btn-close-spotlight').addEventListener('click', hideSpotlight);
+  card.querySelector('#btn-goto-dining-tab').addEventListener('click', () => switchView('stays'));
 }
 
 function openLightbox(spotId) {
@@ -1274,10 +1436,7 @@ function renderLightboxContent(spotId) {
         <span class="stat-chip">${spot.stayDuration}</span>
       </div>
       <p class="spotlight-summary">${spot.summary}</p>
-      <ul class="spotlight-list">
-        ${spot.highlights.map((h) => `<li>${h}</li>`).join('')}
-      </ul>
-      <div class="spotlight-tip"><strong>首次出国建议：</strong>${spot.tips}</div>
+      ${buildSpotGuideHtml(spot, false)}
       <div class="dialog-nav-bar">
         <button type="button" class="btn-outline" id="lb-prev">← ${prevSpot.name.split(' · ')[0]}</button>
         <button type="button" class="btn-outline" id="lb-next">${nextSpot.name.split(' · ')[0]} →</button>
@@ -1295,11 +1454,134 @@ function renderLightboxContent(spotId) {
   });
 }
 
+function setWalkRingsEnabled(enabled) {
+  state.showWalkRings = Boolean(enabled);
+  const chk = document.getElementById('toggle-walk-rings');
+  if (chk) chk.checked = state.showWalkRings;
+  if (map3d) map3d.setWalkRingsEnabled(state.showWalkRings);
+  renderMapFeatures();
+}
+
+function setDiningEnabled(enabled) {
+  state.showDining = Boolean(enabled);
+  const chk = document.getElementById('toggle-dining');
+  if (chk) chk.checked = state.showDining;
+  if (map3d) map3d.setDiningEnabled(state.showDining);
+  renderMapFeatures();
+}
+
+function setLightingMode(mode) {
+  state.lightingMode = mode;
+  document.querySelectorAll('.light-opt').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.light === mode);
+  });
+  if (map3d) map3d.setLightingMode(mode);
+}
+
+// ============================================================================
+// 交互式路线海拔剖面抽屉（点击任意节点直接飞抵 3D/2D 地图对应景点）
+// ============================================================================
+function renderElevationDrawer() {
+  const drawer = document.getElementById('elevation-drawer');
+  if (!drawer || !currentRoute) return;
+
+  const profile = buildElevationProfile(currentRoute);
+  const nodes = profile.nodes || [];
+  if (!nodes.length) {
+    drawer.innerHTML = '';
+    return;
+  }
+
+  const W = 520;
+  const H = 104;
+  const padL = 28;
+  const padR = 22;
+  const padT = 18;
+  const padB = 22;
+  const innerW = W - padL - padR;
+  const innerH = H - padT - padB;
+  const maxE = Math.max(profile.maxElev, 200);
+
+  const pts = nodes.map((n, i) => {
+    const x = padL + (nodes.length === 1 ? innerW / 2 : (i / (nodes.length - 1)) * innerW);
+    const y = padT + innerH - (n.elevationM / maxE) * innerH;
+    return { ...n, x, y };
+  });
+
+  const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const areaPath = `${linePath} L${pts[pts.length - 1].x.toFixed(1)},${(padT + innerH).toFixed(1)} L${pts[0].x.toFixed(1)},${(padT + innerH).toFixed(1)} Z`;
+
+  const dotsSvg = pts
+    .map(
+      (p) => `
+        <g class="elev-node" data-elev-spot="${p.id}" data-elev-day="${p.day}" tabindex="0" role="button" aria-label="Day ${p.day} ${p.name} 海拔约 ${p.elevationM} 米">
+          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5" class="elev-dot" />
+          <text x="${p.x.toFixed(1)}" y="${(padT + innerH + 14).toFixed(1)}" text-anchor="middle" class="elev-day-lbl">D${p.day}</text>
+          <text x="${p.x.toFixed(1)}" y="${Math.max(11, p.y - 8).toFixed(1)}" text-anchor="middle" class="elev-val-lbl">${p.elevationM}m</text>
+        </g>
+      `
+    )
+    .join('');
+
+  drawer.innerHTML = `
+    <div class="elev-head">
+      <div class="elev-title">
+        <strong>⛰ 全程海拔与徒步起伏剖面</strong>
+        <span class="tabular">最高 ${profile.highestNode ? `${profile.highestNode.name} ~${profile.maxElev}m` : `${profile.maxElev}m`} · 沿线累计爬升 ~${profile.totalClimbM}m</span>
+      </div>
+      <button type="button" class="elev-close-btn" id="btn-elev-close" aria-label="收起海拔剖面">✕</button>
+    </div>
+    <svg class="elev-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="行程海拔起伏折线图">
+      <defs>
+        <linearGradient id="elevAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#2B5B6C" stop-opacity="0.32" />
+          <stop offset="100%" stop-color="#2B5B6C" stop-opacity="0.02" />
+        </linearGradient>
+      </defs>
+      <line x1="${padL}" y1="${padT + innerH}" x2="${W - padR}" y2="${padT + innerH}" stroke="rgba(26,28,31,0.12)" stroke-width="1" />
+      <path d="${areaPath}" fill="url(#elevAreaGrad)" />
+      <path d="${linePath}" fill="none" stroke="#2B5B6C" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" />
+      ${dotsSvg}
+    </svg>
+    <div class="elev-foot">点击任意节点飞抵 3D 视角 · ${profile.note}</div>
+  `;
+
+  drawer.querySelector('#btn-elev-close')?.addEventListener('click', () => toggleElevationDrawer(false));
+  drawer.querySelectorAll('[data-elev-spot]').forEach((g) => {
+    const jump = () => {
+      const spId = g.dataset.elevSpot;
+      if (spotById.has(spId)) {
+        selectSpot(spId, { scrollList: true, flyTo: true });
+      }
+    };
+    g.addEventListener('click', jump);
+    g.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        jump();
+      }
+    });
+  });
+}
+
+function toggleElevationDrawer(forceState) {
+  const next = typeof forceState === 'boolean' ? forceState : !state.showElevation;
+  state.showElevation = next;
+  const drawer = document.getElementById('elevation-drawer');
+  const btn = document.getElementById('btn-elevation-toggle');
+  if (drawer) drawer.hidden = !next;
+  if (btn) {
+    btn.classList.toggle('is-active', next);
+    btn.setAttribute('aria-expanded', String(next));
+  }
+}
+
 // ============================================================================
 // 动态路线漫游演示（3D 模式：真实沿线低空飞行漫游；2D 模式：原版逐日漫游）
 // ============================================================================
 function startTour() {
   switchView('explore');
+  toggleElevationDrawer(false);
   state.tourActive = true;
   state.tourPlaying = true;
   state.tourIndex = 0;
@@ -1453,416 +1735,133 @@ function scheduleNextTourStep() {
 }
 
 // ============================================================================
-// 视图二：交通全景
+// 模块化五大内容视图（对接 js/views.js：旅行概览 / 交通出行 / 住宿美食 / 旅行预算 / 行前准备）
 // ============================================================================
+function renderOverviewView() {
+  const root = document.getElementById('overview-content');
+  if (!root) return;
+  renderOverviewModule(root, {
+    route: currentRoute,
+    routesMap: ROUTES,
+    schedules: ROUTE_SCHEDULES,
+    doorToDoor: DOOR_TO_DOOR_DATA,
+    buildRouteSwitcherHtml: buildPageRouteSwitcherHtml,
+    onSwitchRoute: (id) => switchRoute(id),
+    onJumpToDay: (dayNum) => {
+      switchView('explore');
+      setTimeout(() => selectDay(dayNum), 80);
+    },
+    onSwitchView: (v) => switchView(v),
+  });
+}
+
 function renderTransitView() {
   const root = document.getElementById('transit-content');
-  const m = currentRoute.meta;
-  const isLoop = currentRoute.id !== 'open-jaw';
-  const isFeb2Family = ['fuji-matsumoto', 'fuji-hakone', 'fuji-grand', 'feb2-11d'].includes(currentRoute.id);
-  const comfortItems = currentRoute.budgetTiers?.comfort?.items || [];
-  const flightItem = comfortItems.find((x) => x.key === 'flight');
-  const transitItem = comfortItems.find((x) => x.key === 'transit');
-  const maxLandKm = Math.max(...currentRoute.transit.filter((s) => !s.isFlight).map((s) => s.distanceKm), 165);
-
-  const cardsHtml = currentRoute.transit
-    .map((seg) => {
-      const modeInfo = TRANSPORT_MODES[seg.mode] || TRANSPORT_MODES.rail;
-      const d2d = DOOR_TO_DOOR_DATA[seg.id];
-      const gmapsUrl = getTransitMapsUrl(seg);
-      const barPct = seg.isFlight ? 100 : Math.max(12, Math.round((seg.distanceKm / maxLandKm) * 100));
-      return `
-        <article class="transit-full-card">
-          <div class="transit-day-pill" style="color:${modeInfo.color}">Day ${seg.day}</div>
-          <div>
-            <div class="transit-route-head">
-              <span>${modeInfo.icon}</span>
-              <span>${seg.fromName} → ${seg.toName}</span>
-            </div>
-            <div style="font-size:12.5px;color:var(--ink-secondary);margin-top:3px;">${seg.lineName}</div>
-            <div class="transit-bar-wrap">
-              <div class="transit-bar-track">
-                <div class="transit-bar-fill" style="width:${barPct}%;background:${modeInfo.color}"></div>
-              </div>
-              <span class="tabular" style="font-size:12px;font-weight:700;color:${modeInfo.color};white-space:nowrap;">
-                ${seg.distanceKm} km · ${d2d ? d2d.doorDuration : seg.duration}
-              </span>
-            </div>
-          </div>
-          <div>
-            <div style="font-size:12px;font-weight:600;color:var(--accent-onsen);">窗景 ${formatStars(seg.scenicStars)}</div>
-            <div style="font-size:12.5px;color:var(--ink-secondary);margin-top:2px;">${seg.scenicNote}</div>
-            <div style="font-size:11.5px;color:var(--ink-muted);margin-top:4px;">${seg.bookingNote}</div>
-          </div>
-          <div style="text-align:right;display:flex;flex-direction:column;gap:6px;align-items:flex-end;">
-            <strong class="tabular" style="font-size:15px;">${formatRmb(seg.costRmb)}<span style="font-size:11px;font-weight:400;color:var(--ink-muted)">/人</span></strong>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
-              <button type="button" class="btn-outline" style="padding:5px 10px;font-size:11.5px;" data-locate-transit="${seg.id}">地图定位</button>
-              ${!seg.isFlight ? `<a class="btn-outline btn-gmaps" style="padding:5px 10px;font-size:11.5px;" href="${gmapsUrl}" target="_blank" rel="noopener noreferrer">Google 路线 ↗</a>` : ''}
-            </div>
-          </div>
-          ${d2d ? buildDoorToDoorStepsHtml(d2d, false) : ''}
-        </article>
-      `;
-    })
-    .join('');
-
-  const customLuggage = m.luggageStrategy || null;
-  const luggageDesc =
-    customLuggage?.desc ||
-    {
-      'fuji-matsumoto': 'Day 3 晚在京都御宿野乃前台将两个大行李箱直寄 Day 9 大阪东急 Stay 本町（Yamato 支持指定 5 天后送达，约 ¥105/件）。中间整整 6 天游高山、白川乡、松本城与富士山河口湖全程零大箱负担！',
-      'fuji-hakone': 'Day 4 除夕晚在京都御宿野乃前台将两个大行李箱直寄 Day 9 大阪东急 Stay 本町（约 ¥105/件）。中间 5 天游富士山河口湖与箱根温泉乡全程只背轻便双肩包，彻底告别拖大箱转巴士！',
-      'fuji-grand': 'Day 3 晚在京都御宿野乃前台将两个大行李箱直寄 Day 9 大阪东急 Stay 本町（约 ¥105/件）。中间 6 天游白川乡、富士山与东京全程零大箱！',
-      'feb2-11d': 'Day 4 除夕晚在京都御宿野乃前台将两个大行李箱直寄 Day 9 大阪东急 Stay 本町（约 ¥105/件）。接下来 5 天游高山、白川乡、新穗高与下吕温泉全程零负重！',
-      'osaka-loop': 'Day 3 晚在京都酒店前台将两个大行李箱直寄 Day 8 大阪心斋桥酒店（约 ¥105/件），中间 5 天轻装游雪国与温泉！',
-      'open-jaw': 'Day 4 晚在京都酒店前台将两个大行李箱直寄 Day 8 名古屋酒店（约 ¥105/件），中间 4 天轻装进雪国！',
-    }[currentRoute.id] ||
-    m.luggageHighlight ||
-    '建议精简随身行李或使用酒店间寄送/寄存服务，减少跨城换乘负担。';
-
-  const sendDayLabel =
-    customLuggage?.sendLabel || (['fuji-hakone', 'feb2-11d', 'open-jaw'].includes(currentRoute.id) ? 'Day 4 晚' : 'Day 3 晚');
-  const lightDaysLabel =
-    customLuggage?.lightLabel ||
-    (['fuji-matsumoto', 'fuji-grand'].includes(currentRoute.id)
-      ? 'Day 4–8'
-      : ['fuji-hakone', 'feb2-11d'].includes(currentRoute.id)
-        ? 'Day 5–8'
-        : currentRoute.id === 'osaka-loop'
-          ? 'Day 4–7'
-          : '中段行程');
-  const recvDayLabel = customLuggage?.recvLabel || (isFeb2Family ? 'Day 9 抵大阪' : '末段抵终点');
-
-  root.innerHTML = `
-    <div class="section-header">
-      <div>
-        <div class="section-kicker">Door-to-Door Mobility · Google Maps Verified</div>
-        <h2 class="section-title">${m.shortName} · 门到门真实交通与接驳</h2>
-        <p class="section-sub">${m.overviewSummary}。每段已按 Google 地图实查酒店/机场/巴士站步行与换乘耗时，点击「Google 路线 ↗」可直达实时导航。</p>
-      </div>
-      ${buildPageRouteSwitcherHtml()}
-    </div>
-
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">日本境内陆路总里程</div>
-        <div class="kpi-value tabular">~${m.japanLandKm} km</div>
-        <div class="kpi-foot">含机场特急、东海道新干线与景致巴士</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">${'参考往返直飞（含税及行李）'}</div>
-        <div class="kpi-value tabular">${flightItem ? formatRmb(flightItem.rmb) + '/人' : '¥4,130/人'}</div>
-        <div class="kpi-foot">${isFeb2Family ? '香港 ↔ 大阪关西参考直飞往返（含税及行李）' : isLoop ? '2/3–2/12 香港↔大阪同城往返' : '2/4 HKG→KIX + 2/13 NGO→HKG 开口程'}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">全程换酒店次数</div>
-        <div class="kpi-value tabular">${currentRoute.stays.length - 1} 次换房</div>
-        <div class="kpi-foot">共 ${currentRoute.stays.length} 处住宿，大行李箱全程仅拖行 2 次</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">境内交通人均预算</div>
-        <div class="kpi-value tabular">${transitItem ? formatRmb(transitItem.rmb) : '¥2,280'}</div>
-        <div class="kpi-foot">含城际指定席、周游巴士与黑猫寄箱</div>
-      </div>
-    </div>
-
-    <div class="transit-list">${cardsHtml}</div>
-
-    <div class="feature-banner">
-      <div>
-        <h3>免提大行李秘籍：黑猫宅急便「零负重畅游」</h3>
-        <p>${luggageDesc}</p>
-      </div>
-      <div class="luggage-flow">
-        <div><strong>${sendDayLabel}</strong><br/>京都前台寄出<br/><span style="opacity:.75">约 ¥105–120/箱</span></div>
-        <div style="font-size:18px;">➜</div>
-        <div><strong>${lightDaysLabel}</strong><br/>轻装双肩包畅玩<br/><span style="opacity:.75">零大箱负担</span></div>
-        <div style="font-size:18px;">➜</div>
-        <div><strong>${recvDayLabel}</strong><br/>${isLoop ? '大阪前台取回' : '名古屋前台取回'}<br/><span style="opacity:.75">轻松集中购物</span></div>
-      </div>
-    </div>
-  `;
-
-  bindPageRouteSwitchers(root);
-  root.querySelectorAll('[data-locate-transit]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+  if (!root) return;
+  renderTransitModule(root, {
+    route: currentRoute,
+    buildRouteSwitcherHtml: buildPageRouteSwitcherHtml,
+    buildDoorToDoorStepsHtml,
+    getTransitMapsUrl,
+    onLocateTransit: (segId) => {
       switchView('explore');
       selectDay('all');
-      setTimeout(() => selectTransit(btn.dataset.locateTransit, { scrollList: true, fitMap: true }), 120);
-    });
+      setTimeout(() => selectTransit(segId, { scrollList: true, fitMap: true }), 120);
+    },
   });
 }
 
-// ============================================================================
-// 视图三：住宿与双温泉
-// ============================================================================
 function renderStaysView() {
   const root = document.getElementById('stays-content');
-  const m = currentRoute.meta;
-  const totalNights = currentRoute.stays.reduce((acc, s) => acc + s.nights, 0);
-  const totalPerPerson = currentRoute.stays.reduce((acc, s) => acc + s.pricePerPersonRmb * s.nights, 0);
-
-  root.innerHTML = `
-    <div class="section-header">
-      <div>
-        <div class="section-kicker">Curated Stays &amp; Onsen Ryokan</div>
-        <h2 class="section-title">${currentRoute.stays.length} 处住宿 · ${totalNights} 晚少换房精选规划</h2>
-        <p class="section-sub">
-          已同步 <strong>${m.priceCheckedAt}</strong>（2 成人 1 间房参考含税价）：${totalNights} 晚含水明馆一泊二食人均约 <strong>${formatRmb(totalPerPerson)}</strong>！
-        </p>
-      </div>
-      ${buildPageRouteSwitcherHtml()}
-    </div>
-
-    <div class="stays-grid">
-      ${currentRoute.stays
-        .map(
-          (s) => `
-            <article class="stay-full-card">
-              <div class="stay-photo-box">
-                <img src="${s.photo}" alt="${s.name}" loading="lazy" />
-                <span class="stay-nights-badge">连住 ${s.nights} 晚 · ${s.dates}</span>
-              </div>
-              <div class="stay-card-body">
-                <div>
-                  <div style="font-size:12px;color:var(--accent-pine);font-weight:600;">${s.city}</div>
-                  <h3 style="margin:3px 0 2px;font-family:var(--font-serif);font-size:17px;">${s.name}</h3>
-                  <div style="font-size:11.5px;color:var(--ink-muted);">${s.jpName}</div>
-                </div>
-                <div class="stay-tags">
-                  ${s.tags
-                    .map(
-                      (t) =>
-                        `<span class="tag-pill ${t.includes('温泉') || t.includes('名泉') || t.includes('一泊') || t.includes('私汤') || t.includes('连住') || t.includes('避开') ? 'is-onsen' : ''}">${t}</span>`
-                    )
-                    .join('')}
-                </div>
-                <p style="margin:0;font-size:13px;color:var(--ink-secondary);">${s.highlight}</p>
-                <div class="spotlight-tip" style="margin:0;"><strong>预订提示：</strong>${s.bookingTip}</div>
-                <div class="stay-price-bar">
-                  <div>
-                    <strong class="tabular" style="font-size:17px;color:var(--accent-onsen);">${formatRmb(s.pricePerPersonRmb)}</strong>
-                    <span style="font-size:12px;color:var(--ink-muted);"> /人/晚（双人房 ${formatRmb(s.pricePerRoomRmb)}）</span>
-                  </div>
-                  <button type="button" class="btn-outline" style="flex:0 0 auto;padding:6px 12px;" data-locate-stay="${s.id}">地图定位</button>
-                </div>
-              </div>
-            </article>
-          `
-        )
-        .join('')}
-    </div>
-  `;
-
-  bindPageRouteSwitchers(root);
-  root.querySelectorAll('[data-locate-stay]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+  if (!root) return;
+  renderStaysDiningModule(root, {
+    route: currentRoute,
+    buildRouteSwitcherHtml: buildPageRouteSwitcherHtml,
+    onLocateStay: (stayId) => {
       switchView('explore');
-      setTimeout(() => selectStay(btn.dataset.locateStay, { fitMap: true }), 120);
-    });
+      setTimeout(() => selectStay(stayId, { fitMap: true, showRings: true }), 120);
+    },
+    onLocateCoords: (coords, name) => {
+      switchView('explore');
+      const dn = (currentRoute.dining || []).find((x) => x.name === name);
+      if (dn) {
+        if (!state.showDining) setDiningEnabled(true);
+        setTimeout(() => selectDining(dn.id, { flyTo: true }), 120);
+      } else if (coords) {
+        setTimeout(() => {
+          if (state.mapEngine === '3d' && map3d) {
+            map3d.flyToLatLng(coords, { zoom: 15.2, pitch: 58, bearing: -12, duration: 950 });
+          } else if (map) {
+            map.flyTo(coords, 15, { duration: 0.85 });
+          }
+        }, 120);
+      }
+    },
   });
 }
 
-// ============================================================================
-// 视图四：动态预算与筹备清单
-// ============================================================================
 function renderBudgetView() {
   const root = document.getElementById('budget-content');
-  const m = currentRoute.meta;
-  const tiers = currentRoute.budgetTiers;
-  const tier = tiers[state.budgetTier] || tiers.comfort;
-  const mult = state.budgetPax;
-  const total = tier.items.reduce((sum, i) => sum + i.rmb * mult, 0);
-
-  const radius = 84;
-  const circumference = 2 * Math.PI * radius;
-  let offsetAcc = 0;
-  const donutSlices = tier.items
-    .map((item) => {
-      const val = item.rmb * mult;
-      const frac = val / total;
-      const dashLen = frac * circumference;
-      const slice = `
-        <circle
-          cx="110" cy="110" r="${radius}"
-          fill="none"
-          stroke="${item.color}"
-          stroke-width="24"
-          stroke-dasharray="${dashLen.toFixed(2)} ${(circumference - dashLen).toFixed(2)}"
-          stroke-dashoffset="${(-offsetAcc).toFixed(2)}"
-          transform="rotate(-90 110 110)"
-        />
-      `;
-      offsetAcc += dashLen;
-      return slice;
-    })
-    .join('');
-
-  const checkedCount = FIRST_TIME_CHECKLIST.filter((c) => state.checklist[c.id]).length;
-  const budgetSummaryText =
-    m.budgetSummary ||
-    {
-      'fuji-matsumoto': '参考春节香港↔大阪往返直飞方案，去东京加松本 1 晚拆断长途，河口湖全平日连住 2 晚，人均约 ¥1.12–1.24 万！',
-      'fuji-hakone': '参考春节香港↔大阪往返直飞方案，全程仅 4 处住宿（京都+河口湖+箱根+大阪），人均约 ¥1.16–1.30 万！',
-      'fuji-grand': '参考春节香港↔大阪往返直飞方案，一次集齐富士山河口湖连住2晚、白川乡雪国、东京涩谷SKY与京阪古都，人均约 ¥1.20–1.30 万！',
-      'feb2-11d': '参考春节香港↔大阪往返直飞方案，10 晚全部升级高品质温泉与洗烘酒店，人均约 ¥1.12–1.23 万！',
-      'osaka-loop': '2/3–2/12 大阪往返机票仅 ¥3,702 起 + 仅 4 处住宿，全程人均稳稳落在 ¥1.02–1.08 万！',
-      'open-jaw': '2/4–2/13 大阪进名古屋出不走回头路，可在左上角路线下拉框随时切换对比。',
-    }[currentRoute.id] ||
-    `${m.overviewSummary}，可在左上角路线下拉框随时切换不同方案横向对比。`;
-
-  const budgetInsightText =
-    m.budgetInsight ||
-    {
-      'fuji-matsumoto': '周日平日价入住松本拆断长途，周一至周三全平日连住河口湖大池温泉酒店，配合京都→大阪黑猫直寄大箱，节奏与性价比全线拉满！',
-      'fuji-hakone': '4 宿极简换房 + 河口湖与箱根强罗温泉全覆盖，避开高寒暴雪段封路风险，兼顾富士山大片与经典关西体验。',
-      'fuji-grand': '连住 2 晚河口湖（2 月晴朗率 >75%）极大提升稳看雪顶逆富士概率！且大箱子从京都黑猫直寄大阪，中间 6 天畅游白川乡、富士山与东京零负担。',
-      'feb2-11d': '参考午后直飞往返 + 周二平日住下吕避开日本周六温泉暴涨，11 天 10 晚全程仅换 3 次房！',
-      'osaka-loop': '改 2/3 出发大阪往返 + 周二住下吕避开日本周六温泉暴涨，机酒合计比开口程省下超 ¥3,500（两人），而且全程仅换 3 次房！',
-      'open-jaw': '9 晚口碑酒店实测比预期省约 ¥700/人；点击左上路线下拉框可随时切换对比更省心的大阪往返 4 宿版。',
-    }[currentRoute.id] ||
-    m.luggageHighlight ||
-    '点击上方档位按钮可横向对比不同预算配置，实时查看单人/双人总计与占比。';
-
-  root.innerHTML = `
-    <div class="section-header">
-      <div>
-        <div class="section-kicker">Budget &amp; Trip Playbook</div>
-        <h2 class="section-title">${m.shortName} · 预算清单与行前筹备</h2>
-        <p class="section-sub">
-          已同步 <strong>${m.priceCheckedAt || '实时参考'}</strong>（${m.dateRange}）：${budgetSummaryText}
-        </p>
-      </div>
-      ${buildPageRouteSwitcherHtml()}
-    </div>
-
-    <div class="budget-controls">
-      <div class="tier-switcher" role="group" aria-label="预算档位切换">
-        ${Object.values(tiers)
-          .map(
-            (t) => `
-              <button type="button" class="seg-btn ${state.budgetTier === t.id ? 'is-active' : ''}" data-tier="${t.id}">
-                ${t.name}
-              </button>
-            `
-          )
-          .join('')}
-      </div>
-      <div class="pax-switcher" role="group" aria-label="人均或双人总计切换">
-        <button type="button" class="seg-btn ${state.budgetPax === 1 ? 'is-active' : ''}" data-pax="1">按单人预算</button>
-        <button type="button" class="seg-btn ${state.budgetPax === 2 ? 'is-active' : ''}" data-pax="2">按夫妻 2 人合计</button>
-      </div>
-    </div>
-
-    <div class="budget-grid">
-      <div class="donut-card">
-        <h3 style="margin:0 0 4px;font-family:var(--font-serif);font-size:17px;">${tier.name}</h3>
-        <p style="margin:0;font-size:12.5px;color:var(--ink-muted);">${tier.tagline}</p>
-        <div class="donut-wrap">
-          <svg width="220" height="220" viewBox="0 0 220 220" aria-label="预算分类占比图">
-            <circle cx="110" cy="110" r="${radius}" fill="none" stroke="#eee" stroke-width="24" />
-            ${donutSlices}
-          </svg>
-          <div class="donut-center">
-            <div class="donut-total tabular">${formatRmb(total)}</div>
-            <div class="donut-sub">${mult === 1 ? '人均预估（不含购物）' : '两人总计（不含购物）'}</div>
-          </div>
-        </div>
-        <div style="font-size:12px;color:var(--ink-secondary);background:var(--bg-warm);padding:10px 12px;border-radius:10px;">
-          <strong>实测洞察：</strong>${budgetInsightText}
-        </div>
-      </div>
-
-      <div class="breakdown-card">
-        <h3 style="margin:0 0 8px;font-family:var(--font-serif);font-size:17px;">费用分项明细（100 JPY ≈ 4.8 RMB）</h3>
-        ${tier.items
-          .map((item) => {
-            const val = item.rmb * mult;
-            const pct = Math.round((val / total) * 100);
-            return `
-              <div class="budget-item-row">
-                <div class="budget-row-head">
-                  <strong style="font-size:13.5px;">${item.label}</strong>
-                  <span class="tabular" style="font-weight:700;color:${item.color};">${formatRmb(val)} <span style="font-size:11.5px;color:var(--ink-muted);font-weight:500;">(${pct}%)</span></span>
-                </div>
-                <div class="budget-bar">
-                  <div class="budget-bar-fill" style="width:${pct}%;background:${item.color}"></div>
-                </div>
-                <div style="font-size:12px;color:var(--ink-muted);">${item.detail}</div>
-              </div>
-            `;
-          })
-          .join('')}
-      </div>
-    </div>
-
-    <div class="bottom-two-col">
-      <div class="prep-card">
-        <h3 style="margin:0 0 16px;font-family:var(--font-serif);font-size:18px;">春节黄金筹备时间轴（${m.dateRange}）</h3>
-        <div>
-          ${currentRoute.prepTimeline
-            .map(
-              (step) => `
-                <div class="prep-step ${step.urgency === 'high' ? 'is-high' : ''}">
-                  <div style="font-size:11.5px;font-weight:700;color:${step.urgency === 'high' ? 'var(--accent-torii)' : 'var(--accent-pine)'};">${step.phase}</div>
-                  <div style="font-weight:700;font-size:14px;margin:2px 0 4px;">${step.title}</div>
-                  <div style="font-size:12.5px;color:var(--ink-secondary);">${step.desc}</div>
-                </div>
-              `
-            )
-            .join('')}
-        </div>
-      </div>
-
-      <div class="checklist-card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
-          <h3 style="margin:0;font-family:var(--font-serif);font-size:18px;">首次出国夫妻防踩坑清单</h3>
-          <span class="summary-badge tabular" id="checklist-progress">${checkedCount} / ${FIRST_TIME_CHECKLIST.length} 已完成</span>
-        </div>
-        <p style="margin:0 0 10px;font-size:12.5px;color:var(--ink-muted);">勾选进度会自动保存在当前浏览器，方便随时核对。</p>
-        <div>
-          ${FIRST_TIME_CHECKLIST.map(
-            (item) => `
-              <label class="checklist-item ${state.checklist[item.id] ? 'is-done' : ''}">
-                <input type="checkbox" data-chk-id="${item.id}" ${state.checklist[item.id] ? 'checked' : ''} />
-                <div>
-                  <div style="font-size:11px;font-weight:700;color:var(--accent-pine);">${item.group}</div>
-                  <span style="font-size:13px;">${item.text}</span>
-                </div>
-              </label>
-            `
-          ).join('')}
-        </div>
-      </div>
-    </div>
-  `;
-
-  bindPageRouteSwitchers(root);
-  root.querySelectorAll('[data-tier]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.budgetTier = btn.dataset.tier;
+  if (!root) return;
+  renderBudgetModule(root, {
+    route: currentRoute,
+    state,
+    buildRouteSwitcherHtml: buildPageRouteSwitcherHtml,
+    onTierChange: (tierId) => {
+      state.budgetTier = tierId;
       renderBudgetView();
-    });
-  });
-
-  root.querySelectorAll('[data-pax]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.budgetPax = Number(btn.dataset.pax);
+    },
+    onPaxChange: (pax) => {
+      state.budgetPax = pax;
       renderBudgetView();
-    });
+    },
+    onBudgetChange: (key, patch) => {
+      if (!state.budgetOverrides[currentRoute.id]) state.budgetOverrides[currentRoute.id] = {};
+      if (!state.budgetOverrides[currentRoute.id][state.budgetTier]) {
+        state.budgetOverrides[currentRoute.id][state.budgetTier] = {};
+      }
+      const prev = state.budgetOverrides[currentRoute.id][state.budgetTier][key] || {};
+      state.budgetOverrides[currentRoute.id][state.budgetTier][key] = { ...prev, ...patch };
+      saveJsonState('wayfarer3d-budget-v1', state.budgetOverrides);
+      renderBudgetView();
+    },
+    onResetBudget: () => {
+      if (state.budgetOverrides[currentRoute.id]) {
+        delete state.budgetOverrides[currentRoute.id][state.budgetTier];
+        saveJsonState('wayfarer3d-budget-v1', state.budgetOverrides);
+      }
+      renderBudgetView();
+    },
   });
+}
 
-  root.querySelectorAll('[data-chk-id]').forEach((chk) => {
-    chk.addEventListener('change', () => {
-      state.checklist[chk.dataset.chkId] = chk.checked;
+function renderPrepView() {
+  const root = document.getElementById('prep-content');
+  if (!root) return;
+  renderPrepModule(root, {
+    route: currentRoute,
+    state,
+    buildRouteSwitcherHtml: buildPageRouteSwitcherHtml,
+    onToggleReservation: (resId, checked) => {
+      state.reservations[resId] = checked;
+      saveJsonState('wayfarer3d-reservations-v1', state.reservations);
+      const total = (currentRoute.reservations || []).length;
+      const done = (currentRoute.reservations || []).filter((r) => state.reservations[r.id]).length;
+      const badge = document.getElementById('res-progress-badge');
+      if (badge) badge.textContent = `${done} / ${total} 已完成`;
+      const row = root.querySelector(`[data-res-id="${resId}"]`)?.closest('.res-task-row');
+      if (row) row.classList.toggle('is-done', checked);
+    },
+    onToggleChecklist: (chkKey, checked) => {
+      state.checklist[chkKey] = checked;
       saveChecklistState();
-      const label = chk.closest('.checklist-item');
-      if (label) label.classList.toggle('is-done', chk.checked);
-      const done = FIRST_TIME_CHECKLIST.filter((c) => state.checklist[c.id]).length;
-      const badge = document.getElementById('checklist-progress');
-      if (badge) badge.textContent = `${done} / ${FIRST_TIME_CHECKLIST.length} 已完成`;
-    });
+      const total = (currentRoute.checklist || []).length;
+      const done = (currentRoute.checklist || []).filter((c) => state.checklist[`${currentRoute.id}:${c.id}`]).length;
+      const badge = document.getElementById('dyn-chk-progress');
+      if (badge) badge.textContent = `${done} / ${total} 已完成`;
+      const lbl = root.querySelector(`[data-dyn-chk="${chkKey}"]`)?.closest('.checklist-item');
+      if (lbl) lbl.classList.toggle('is-done', checked);
+    },
   });
 }
 
@@ -1888,6 +1887,11 @@ function switchView(viewName) {
     setTimeout(() => {
       if (map) map.invalidateSize();
       if (map3d) map3d.resize();
+      if (state.pendingMapPreset) {
+        const preset = state.pendingMapPreset;
+        state.pendingMapPreset = null;
+        applyMapPreset(preset, false);
+      }
     }, 60);
   }
 }
@@ -1985,6 +1989,24 @@ function bindGlobalControls() {
   document.getElementById('toggle-stays').addEventListener('change', (e) => {
     state.showStays = e.target.checked;
     renderMapFeatures();
+  });
+
+  document.getElementById('toggle-walk-rings')?.addEventListener('change', (e) => {
+    setWalkRingsEnabled(e.target.checked);
+  });
+
+  document.getElementById('toggle-dining')?.addEventListener('change', (e) => {
+    setDiningEnabled(e.target.checked);
+  });
+
+  document.querySelectorAll('.light-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setLightingMode(btn.dataset.light);
+    });
+  });
+
+  document.getElementById('btn-elevation-toggle')?.addEventListener('click', () => {
+    toggleElevationDrawer();
   });
 
   document.getElementById('btn-tour-toggle').addEventListener('click', () => {
@@ -2090,12 +2112,15 @@ function bootstrap() {
   rebuildRouteIndex();
   updateHeaderMeta();
   renderRouteSwitcher();
+  renderOverviewView();
   renderDayStrip();
   renderSidebarSummary();
   renderTimeline();
+  renderElevationDrawer();
   renderTransitView();
   renderStaysView();
   renderBudgetView();
+  renderPrepView();
   initMap();
   bindGlobalControls();
   setMapEngine(state.mapEngine, { animate: false });
@@ -2104,7 +2129,7 @@ function bootstrap() {
   const dayParam = params.get('day');
   const fujiParam = params.get('fuji3d');
   const tourParam = params.get('tour');
-  if (viewParam && ['explore', 'transit', 'stays', 'budget'].includes(viewParam)) {
+  if (viewParam && ['overview', 'explore', 'transit', 'stays', 'budget', 'prep'].includes(viewParam)) {
     switchView(viewParam);
   }
   if (dayParam) {

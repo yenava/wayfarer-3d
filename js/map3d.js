@@ -52,6 +52,15 @@ function offsetLngLat(lngLat, bearingDeg, distKm) {
   return [toDeg(lon2), toDeg(lat2)];
 }
 
+// 生成酒店步行可达范围圈（GeoJSON 多边形，用于 500m / 1km 空间决策评估）
+function buildGeoCircle(centerLngLat, radiusKm, steps = 40) {
+  const ring = [];
+  for (let i = 0; i <= steps; i++) {
+    ring.push(offsetLngLat(centerLngLat, (i / steps) * 360, radiusKm));
+  }
+  return ring;
+}
+
 function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
@@ -139,12 +148,16 @@ export class JapanMap3D {
 
     this.terrainEnabled = true;
     this.buildingsEnabled = true;
+    this.walkRingsEnabled = false;
+    this.diningEnabled = true;
+    this.lightingMode = 'day'; // 'day' | 'sunrise' | 'sunset' | 'twilight'
 
     this.markers = {
       hubs: [],
       labels: [],
       spots: [],
       stays: [],
+      dining: [],
     };
 
     // 漫游状态
@@ -363,6 +376,9 @@ export class JapanMap3D {
     if (!map.getSource('tour-local-link')) {
       map.addSource('tour-local-link', { type: 'geojson', data: emptyFc });
     }
+    if (!map.getSource('stay-walk-rings')) {
+      map.addSource('stay-walk-rings', { type: 'geojson', data: emptyFc });
+    }
 
     // 底层柔和白边，让彩色路线在立体地形上清晰锐利
     if (!map.getLayer('trip-routes-casing')) {
@@ -473,6 +489,32 @@ export class JapanMap3D {
       });
     }
 
+    // 酒店步行可达圈（500m ≈ 6分钟 / 1km ≈ 12分钟）
+    if (!map.getLayer('stay-walk-rings-fill')) {
+      map.addLayer({
+        id: 'stay-walk-rings-fill',
+        type: 'fill',
+        source: 'stay-walk-rings',
+        paint: {
+          'fill-color': ['match', ['get', 'radiusM'], 500, '#c87d32', '#2b5b6c'],
+          'fill-opacity': ['match', ['get', 'radiusM'], 500, 0.14, 0.06],
+        },
+      });
+    }
+    if (!map.getLayer('stay-walk-rings-line')) {
+      map.addLayer({
+        id: 'stay-walk-rings-line',
+        type: 'line',
+        source: 'stay-walk-rings',
+        paint: {
+          'line-color': ['match', ['get', 'radiusM'], 500, '#c87d32', '#2b5b6c'],
+          'line-width': ['match', ['get', 'radiusM'], 500, 1.8, 1.4],
+          'line-opacity': 0.72,
+          'line-dasharray': [3, 2],
+        },
+      });
+    }
+
     // 路线点击与鼠标手型
     ['trip-routes-solid', 'trip-routes-dashed'].forEach((layerId) => {
       map.on('click', layerId, (e) => {
@@ -515,6 +557,95 @@ export class JapanMap3D {
       .forEach((l) => {
         this.map.setLayoutProperty(l.id, 'visibility', enabled ? 'visible' : 'none');
       });
+  }
+
+  setWalkRingsEnabled(enabled) {
+    this.walkRingsEnabled = Boolean(enabled);
+    if (this.pendingData) this._renderWalkRings(this.pendingData);
+  }
+
+  setDiningEnabled(enabled) {
+    this.diningEnabled = Boolean(enabled);
+    if (this.pendingData) this._renderMarkers(this.pendingData);
+  }
+
+  // 自然光照模拟：动态调节天空色温、雾效与 3D 山体阴影日照方位角
+  setLightingMode(mode = 'day') {
+    this.lightingMode = mode;
+    if (!this.map || !this.ready) return;
+    const presets = {
+      day: {
+        sky: { 'sky-color': '#c7dff2', 'horizon-color': '#f5f0e6', 'fog-color': '#ede8de' },
+        dir: 315,
+        shadow: '#5f7182',
+        highlight: '#fffdf8',
+        exag: 0.36,
+      },
+      sunrise: {
+        sky: { 'sky-color': '#e8b49a', 'horizon-color': '#fde1b8', 'fog-color': '#f7e5d2' },
+        dir: 95, // 清晨太阳自东方斜射，模拟金色赤富士晨光
+        shadow: '#5b5870',
+        highlight: '#ffe8c6',
+        exag: 0.52,
+      },
+      sunset: {
+        sky: { 'sky-color': '#8f9ec2', 'horizon-color': '#f4a874', 'fog-color': '#edd2bc' },
+        dir: 270, // 黄昏太阳自西方斜照
+        shadow: '#4a4e68',
+        highlight: '#ffd5a8',
+        exag: 0.54,
+      },
+      twilight: {
+        sky: { 'sky-color': '#2c3d59', 'horizon-color': '#647999', 'fog-color': '#52627a' },
+        dir: 240,
+        shadow: '#273447',
+        highlight: '#b4c6df',
+        exag: 0.45,
+      },
+    };
+    const p = presets[mode] || presets.day;
+    try {
+      if (typeof this.map.setSky === 'function') {
+        this.map.setSky({
+          'sky-color': p.sky['sky-color'],
+          'sky-horizon-blend': 0.58,
+          'horizon-color': p.sky['horizon-color'],
+          'horizon-fog-blend': 0.65,
+          'fog-color': p.sky['fog-color'],
+          'fog-ground-blend': 0.5,
+        });
+      }
+      if (this.map.getLayer('jp-hillshade')) {
+        this.map.setPaintProperty('jp-hillshade', 'hillshade-illumination-direction', p.dir);
+        this.map.setPaintProperty('jp-hillshade', 'hillshade-shadow-color', p.shadow);
+        this.map.setPaintProperty('jp-hillshade', 'hillshade-highlight-color', p.highlight);
+        this.map.setPaintProperty('jp-hillshade', 'hillshade-exaggeration', p.exag);
+      }
+    } catch {
+      // 忽略旧环境兼容差异
+    }
+  }
+
+  _renderWalkRings(data) {
+    const src = this.map?.getSource('stay-walk-rings');
+    if (!src) return;
+    if (!this.walkRingsEnabled || !data?.currentRoute?.stays?.length) {
+      src.setData({ type: 'FeatureCollection', features: [] });
+      return;
+    }
+    const features = [];
+    data.currentRoute.stays.forEach((st) => {
+      if (!st.coords) return;
+      const center = [st.coords[1], st.coords[0]];
+      [1.0, 0.5].forEach((radiusKm) => {
+        features.push({
+          type: 'Feature',
+          properties: { stayId: st.id, radiusM: Math.round(radiusKm * 1000) },
+          geometry: { type: 'Polygon', coordinates: [buildGeoCircle(center, radiusKm, 40)] },
+        });
+      });
+    });
+    src.setData({ type: 'FeatureCollection', features });
   }
 
   resize() {
@@ -565,7 +696,8 @@ export class JapanMap3D {
       routeSrc.setData({ type: 'FeatureCollection', features });
     }
 
-    // 2. 更新 HTML Markers
+    // 2. 更新酒店步行可达圈 & HTML Markers
+    this._renderWalkRings(data);
     this._renderMarkers(data);
   }
 
@@ -575,6 +707,7 @@ export class JapanMap3D {
     this._clearMarkerGroup('labels');
     this._clearMarkerGroup('spots');
     this._clearMarkerGroup('stays');
+    this._clearMarkerGroup('dining');
 
     const { currentRoute, allSpots, selectedDay, selectedEntity, showLabels, showStays, getSegPath, getLabelCoord } = data;
     const detailed = this._isDetailed(data);
@@ -674,11 +807,35 @@ export class JapanMap3D {
           .addTo(this.map);
         this.markers.spots.push(marker);
       });
+
+      // 周边美食餐厅点标（仅放大或选中某天时按需展示，不杂乱）
+      if (this.diningEnabled && Array.isArray(currentRoute.dining) && !this.tour.active) {
+        const visibleDining =
+          selectedDay === 'all' ? currentRoute.dining : currentRoute.dining.filter((d) => d.day === selectedDay);
+        visibleDining.forEach((dn) => {
+          if (!dn.coords) return;
+          const shortTitle = (dn.name.split(' · ')[1] || dn.name).split(' / ')[0].slice(0, 12);
+          const el = document.createElement('button');
+          el.type = 'button';
+          el.className = 'ml-dining-pin';
+          el.innerHTML = `<span class="dine-ico">🍽</span><span class="dine-label">${escapeHtml(shortTitle)}</span>`;
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.callbacks.onSelectDining?.(dn.id);
+          });
+          const marker = new window.maplibregl.Marker({ element: el, anchor: 'left' })
+            .setLngLat([dn.coords[1], dn.coords[0]])
+            .addTo(this.map);
+          this.markers.dining.push(marker);
+        });
+      }
     }
   }
 
   fitBoundsLatLng(boundsLatLng, { pitch = 46, bearing = -8, padding = 68, maxZoom = 12.8, duration = 950 } = {}) {
     if (!this.map || !this.ready) return;
+    const c = this.map.getContainer();
+    if (!c || c.clientWidth < 10 || c.clientHeight < 10) return;
     // boundsLatLng: [[southLat, westLng], [northLat, eastLng]]
     const sw = [boundsLatLng[0][1], boundsLatLng[0][0]];
     const ne = [boundsLatLng[1][1], boundsLatLng[1][0]];
@@ -687,6 +844,8 @@ export class JapanMap3D {
 
   fitPointsLatLng(latLngList, { pitch = 56, bearing = -10, padding = 88, maxZoom = 13.5, duration = 950 } = {}) {
     if (!this.map || !this.ready || !latLngList.length) return;
+    const c = this.map.getContainer();
+    if (!c || c.clientWidth < 10 || c.clientHeight < 10) return;
     if (latLngList.length === 1) {
       this.flyToLatLng(latLngList[0], { zoom: 13.6, pitch: 58, bearing, duration });
       return;
@@ -1125,6 +1284,7 @@ export class JapanMap3D {
     this._clearMarkerGroup('labels');
     this._clearMarkerGroup('spots');
     this._clearMarkerGroup('stays');
+    this._clearMarkerGroup('dining');
 
     this.map.jumpTo({
       center: first.coord,
