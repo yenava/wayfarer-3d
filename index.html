@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>雪国与暖泉 · 2027春节日本10日交互路线</title>
+  <meta name="description" content="2027年春节从香港出发，夫妻首次出国10天9晚日本关西古都、飞驒雪国与双名泉秘汤交互式路线规划应用。" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="./assets/vendor/leaflet.css" />
+  <link rel="stylesheet" href="./assets/vendor/maplibre-gl.css" />
+  <link rel="stylesheet" href="./styles/app.css?v=20261209n" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部极简三段式导航栏：左品牌 / 中视图 / 右唯一主操作 -->
+    <header class="topbar" role="banner">
+      <div class="topbar-brand">
+        <div class="brand-seal" aria-hidden="true">雪</div>
+        <h1 class="brand-title">雪国与暖泉</h1>
+        <span class="brand-divider" aria-hidden="true">/</span>
+
+        <!-- 全局路线选择下拉框（收纳于顶部栏，支持未来扩展任意多条路线） -->
+        <div class="route-dropdown" id="route-dropdown">
+          <button
+            type="button"
+            class="route-dropdown-trigger"
+            id="route-dropdown-trigger"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            aria-controls="route-dropdown-menu"
+          >
+            <span class="route-trigger-dot" aria-hidden="true"></span>
+            <span class="route-trigger-label" id="route-trigger-label">大阪往返 · 4宿省心版</span>
+            <span class="route-trigger-meta" id="route-trigger-meta">2/3–2/12</span>
+            <svg class="route-trigger-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          <div class="route-dropdown-menu" id="route-dropdown-menu" role="listbox" aria-label="选择旅行路线方案" hidden></div>
+        </div>
+      </div>
+
+      <nav class="view-tabs" aria-label="视图切换" role="tablist">
+        <button type="button" class="view-tab is-active" role="tab" aria-selected="true" data-view="explore">行程地图</button>
+        <button type="button" class="view-tab" role="tab" aria-selected="false" data-view="transit">交通全景</button>
+        <button type="button" class="view-tab" role="tab" aria-selected="false" data-view="stays">住宿温泉</button>
+        <button type="button" class="view-tab" role="tab" aria-selected="false" data-view="budget">预算清单</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button type="button" id="btn-tour-toggle" class="btn-primary">
+          <span class="btn-ico" aria-hidden="true">▶</span>
+          <span>路线漫游</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 视图一：分屏交互路线工作台 -->
+    <main id="view-explore" class="view-panel is-active" role="tabpanel">
+      <div class="mobile-split-bar" aria-label="移动端面板切换">
+        <button type="button" class="mobile-split-btn is-active" data-mobile-pane="list">行程时间轴</button>
+        <button type="button" class="mobile-split-btn" data-mobile-pane="map">交互式地图</button>
+      </div>
+
+      <div class="explore-workspace">
+        <!-- 左侧：可左右翻页的日期条 + 极简高呼吸感时间轴 -->
+        <aside class="itinerary-sidebar" id="itinerary-sidebar" aria-label="每日行程时间轴">
+          <div class="day-strip-wrap">
+            <button type="button" class="strip-arrow is-left" id="strip-prev" aria-label="向前查看天数" hidden>‹</button>
+            <div class="day-strip" id="day-strip" role="tablist" aria-label="按天数筛选行程"></div>
+            <button type="button" class="strip-arrow is-right" id="strip-next" aria-label="向后查看更多天数">›</button>
+          </div>
+
+          <div class="sidebar-summary" id="sidebar-summary"></div>
+          <div class="timeline-scroll" id="timeline-scroll"></div>
+        </aside>
+
+        <!-- 右侧：支持 3D 地貌建筑与 2D 平面一键无损切换的纯净交互地图画布 -->
+        <section class="map-stage" id="map-stage" aria-label="日本冬日路线交互地图">
+          <div id="trip-map" class="trip-map"></div>
+          <div id="trip-map-3d" class="trip-map trip-map-3d" hidden></div>
+
+          <!-- 地图底部左侧：2D/3D 双模切换 + 紧凑视角预设 + 轻量图例 -->
+          <div class="map-dock-bottom-left">
+            <div class="map-dock-row">
+              <div class="engine-switch" role="group" aria-label="2D 与 3D 地图模式切换">
+                <button type="button" class="engine-btn" data-engine="2d">2D 平面</button>
+                <button type="button" class="engine-btn is-active" data-engine="3d">3D 地貌</button>
+              </div>
+              <div class="preset-bar" role="group" aria-label="地图视角切换">
+                <button type="button" class="preset-btn is-active" data-preset="japan">日本全景</button>
+                <button type="button" class="preset-btn is-3d-only" id="btn-fuji-3d" data-preset="fuji3d">3D 富士山</button>
+                <button type="button" class="preset-btn" data-preset="snow">雪国温泉</button>
+                <button type="button" class="preset-btn" data-preset="kansai">关西古都</button>
+                <button type="button" class="preset-btn" data-preset="flight">含香港航线</button>
+              </div>
+            </div>
+            <div class="map-legend-inline" aria-label="路线图例">
+              <span><i class="swatch" style="--c:#C6422F"></i>新干线</span>
+              <span><i class="swatch" style="--c:#2B5B6C"></i>飞驒观景线</span>
+              <span><i class="swatch is-dashed" style="--c:#C87D32"></i>雪国巴士</span>
+              <span><i class="swatch is-dashed" style="--c:#5C768D"></i>电铁/航班</span>
+              <span class="legend-3d-hint" id="legend-3d-hint">· 右键拖拽可倾斜旋转 3D 视角</span>
+            </div>
+          </div>
+
+          <!-- 地图右下角：折叠式图层设置浮层（同时兼容 2D 底图与 3D 地貌/建筑开关） -->
+          <div class="map-layer-control">
+            <div class="layer-popover" id="layer-popover" hidden>
+              <div class="popover-section" id="popover-2d-section">
+                <div class="popover-title">2D 地图底图</div>
+                <div class="basemap-options">
+                  <button type="button" class="basemap-opt is-active" data-basemap="clean">素雅纯图</button>
+                  <button type="button" class="basemap-opt" data-basemap="gsi">和风街道</button>
+                  <button type="button" class="basemap-opt" data-basemap="topo">山川地形</button>
+                </div>
+              </div>
+              <div class="popover-section" id="popover-3d-section">
+                <div class="popover-title">3D 地貌与建筑</div>
+                <label class="popover-check">
+                  <input type="checkbox" id="toggle-3d-terrain" checked />
+                  <span>3D 真实山脉地形（富士山/阿尔卑斯）</span>
+                </label>
+                <label class="popover-check">
+                  <input type="checkbox" id="toggle-3d-buildings" checked />
+                  <span>3D 城区立体建筑（放大可见）</span>
+                </label>
+              </div>
+              <div class="popover-section">
+                <div class="popover-title">叠加信息</div>
+                <label class="popover-check">
+                  <input type="checkbox" id="toggle-labels" checked />
+                  <span>显示距离与耗时</span>
+                </label>
+                <label class="popover-check">
+                  <input type="checkbox" id="toggle-stays" checked />
+                  <span>显示住宿与温泉点</span>
+                </label>
+              </div>
+            </div>
+            <button
+              type="button"
+              id="btn-layer-menu"
+              class="map-fab"
+              aria-expanded="false"
+              aria-controls="layer-popover"
+              title="切换底图与 3D 图层"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                <polyline points="2 17 12 22 22 17"></polyline>
+                <polyline points="2 12 12 17 22 12"></polyline>
+              </svg>
+            </button>
+          </div>
+
+          <!-- 地图右侧：按需浮现的实景详情卡片 -->
+          <article class="spotlight-card" id="spotlight-card" aria-live="polite" hidden></article>
+
+          <!-- 地图底部中央：电影级 3D 沿线漫游 / 2D 漫游控制条 -->
+          <div class="tour-hud" id="tour-hud" hidden>
+            <div class="tour-hud-top">
+              <div class="tour-hud-info">
+                <span class="tour-step-badge tabular" id="tour-step-badge">Day 1</span>
+                <div class="tour-hud-text">
+                  <strong id="tour-step-title">关西 T1 → 京都御宿野乃</strong>
+                  <span id="tour-step-sub">3D 沿线真实飞行漫游中…</span>
+                </div>
+              </div>
+              <div class="tour-hud-controls">
+                <button type="button" id="tour-speed" class="speed-btn tabular" title="切换漫游速度">1x</button>
+                <button type="button" id="tour-prev" class="icon-btn" aria-label="上一段">◀</button>
+                <button type="button" id="tour-playpause" class="icon-btn is-accent" aria-label="暂停或继续">❚❚</button>
+                <button type="button" id="tour-next" class="icon-btn" aria-label="下一段">▶</button>
+                <button type="button" id="tour-close" class="icon-btn" aria-label="退出漫游">✕</button>
+              </div>
+            </div>
+            <div class="tour-progress-row" id="tour-progress-row">
+              <input type="range" id="tour-progress" class="tour-progress-slider" min="0" max="1000" value="0" aria-label="漫游路线进度" />
+              <span class="tour-km-label tabular" id="tour-km-label">0 / 1120 km</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- 视图二：交通路程与风景全景 -->
+    <section id="view-transit" class="view-panel scrollable-page" role="tabpanel" hidden>
+      <div class="page-container" id="transit-content"></div>
+    </section>
+
+    <!-- 视图三：住宿与双温泉全景 -->
+    <section id="view-stays" class="view-panel scrollable-page" role="tabpanel" hidden>
+      <div class="page-container" id="stays-content"></div>
+    </section>
+
+    <!-- 视图四：动态预算分配与首次出国筹备清单 -->
+    <section id="view-budget" class="view-panel scrollable-page" role="tabpanel" hidden>
+      <div class="page-container" id="budget-content"></div>
+    </section>
+  </div>
+
+  <!-- 原生模态灯箱弹窗 -->
+  <dialog id="spot-lightbox" class="spot-dialog" closedby="any" aria-labelledby="lightbox-title">
+    <div class="dialog-shell" id="lightbox-body"></div>
+  </dialog>
+
+  <script src="./assets/vendor/leaflet.js"></script>
+  <script src="./assets/vendor/maplibre-gl.js"></script>
+  <script type="module" src="./js/app.js?v=20261209p"></script>
+</body>
+</html>
