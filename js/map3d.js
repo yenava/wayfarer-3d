@@ -1,5 +1,6 @@
 // MapLibre GL JS v5 3D 地形地貌 + 3D 城区建筑 + 电影级沿线飞行漫游引擎
 // 100% 开源免费数据：OpenFreeMap (3D 建筑与矢量底图) + AWS Open Data Terrarium (3D 地形 DEM)
+import { createTrain3DLayer } from './train3dLayer.js?v=20261210c';
 
 const OPENFREEMAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 const AWS_TERRARIUM_TILES = ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'];
@@ -604,6 +605,12 @@ export class JapanMap3D {
           'line-dasharray': [3, 2],
         },
       });
+    }
+
+    // 真·3D WebGL 双节日式电车模型图层（漫游时自动显身并贴合 3D 地形实时转向）
+    if (!map.getLayer('tour-train-3d-model')) {
+      this.train3dLayer = createTrain3DLayer('tour-train-3d-model');
+      map.addLayer(this.train3dLayer);
     }
 
     // 路线点击与鼠标手型
@@ -1365,15 +1372,18 @@ export class JapanMap3D {
     this.tour.smoothZoom = 10.8;
     this.tour.smoothPitch = 63;
 
-    // 创建贴地立体微缩电车模型光标（pitchAlignment & rotationAlignment 均为 map，自动贴合 3D 地面倾角并随轨道实时转向）
+    // 启用真·3D WebGL 立体电车模型图层（并在地底叠加极轻柔的定位脉冲圆环）
+    if (this.train3dLayer) {
+      this.train3dLayer.setPose({
+        lngLat: first.coord,
+        bearingDeg: initBearing,
+        mode: first.mode || 'rail',
+        visible: true,
+      });
+    }
     const el = document.createElement('div');
-    el.className = 'tour-vehicle-marker';
-    el.innerHTML = `
-      <span class="vehicle-pulse"></span>
-      <div class="vehicle-model-rotator" style="transform: rotate(${initBearing.toFixed(1)}deg);">
-        ${buildTrainModelSvg(first.mode)}
-      </div>
-    `;
+    el.className = 'tour-vehicle-marker is-3d-pulse-only';
+    el.innerHTML = '<span class="vehicle-pulse"></span>';
     this.tour.markerEl = el;
     this.tour.marker = new window.maplibregl.Marker({
       element: el,
@@ -1408,7 +1418,8 @@ export class JapanMap3D {
   _startShowcase(dwellPoint) {
     this._clearShowcaseVisuals();
 
-    // 彻底隐藏行进中的载具光标（用 display:none 类避免 MapLibre 地形遮挡重写 inline opacity）
+    // 彻底隐藏行进中的 3D 电车模型与脉冲光环
+    if (this.train3dLayer) this.train3dLayer.setVisible(false);
     if (this.tour.markerEl) {
       this.tour.markerEl.classList.add('is-hidden');
     }
@@ -1636,6 +1647,7 @@ export class JapanMap3D {
       this._clearShowcaseVisuals();
       this.tour.showcase = null;
       this.map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+      if (this.train3dLayer) this.train3dLayer.setVisible(true);
       if (this.tour.markerEl) {
         this.tour.markerEl.classList.remove('is-hidden');
       }
@@ -1978,22 +1990,23 @@ export class JapanMap3D {
   _updateCameraAndTrail(sample, idx) {
     if (!this.map) return;
 
-    // 1. 更新贴地微缩电车模型坐标、实时切线转向角与涂装
+    // 1. 更新真·3D WebGL 电车模型坐标、实时切线 3D 转向角与线路涂装
+    const shortAhead = this._sampleAtKm(Math.min(this.tour.totalKm, sample.km + 1.8))?.sample || sample;
+    if (haversineKm(sample.coord, shortAhead.coord) > 0.05) {
+      const instantHeading = calcBearing(sample.coord, shortAhead.coord);
+      this.tour.vehicleBearing = lerpAngle(this.tour.vehicleBearing ?? instantHeading, instantHeading, 0.24);
+    }
+    this.tour.vehicleMode = sample.mode || 'rail';
+    if (this.train3dLayer) {
+      this.train3dLayer.setPose({
+        lngLat: sample.coord,
+        bearingDeg: this.tour.vehicleBearing ?? 0,
+        mode: this.tour.vehicleMode,
+        visible: true,
+      });
+    }
     if (this.tour.marker) {
       this.tour.marker.setLngLat(sample.coord);
-      const shortAhead = this._sampleAtKm(Math.min(this.tour.totalKm, sample.km + 1.8))?.sample || sample;
-      if (haversineKm(sample.coord, shortAhead.coord) > 0.05) {
-        const instantHeading = calcBearing(sample.coord, shortAhead.coord);
-        this.tour.vehicleBearing = lerpAngle(this.tour.vehicleBearing ?? instantHeading, instantHeading, 0.24);
-      }
-      const rotator = this.tour.markerEl?.querySelector('.vehicle-model-rotator');
-      if (rotator) {
-        if (this.tour.vehicleMode !== sample.mode) {
-          this.tour.vehicleMode = sample.mode;
-          rotator.innerHTML = buildTrainModelSvg(sample.mode);
-        }
-        rotator.style.transform = `rotate(${(this.tour.vehicleBearing ?? 0).toFixed(1)}deg)`;
-      }
     }
 
     // 2. 更新发光已走尾迹
@@ -2087,6 +2100,7 @@ export class JapanMap3D {
       this.map?.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
       this.tour.curKm = 0;
       this.tour.triggeredDwells.clear();
+      if (this.train3dLayer) this.train3dLayer.setVisible(true);
       if (this.tour.markerEl) this.tour.markerEl.classList.remove('is-hidden');
     }
     this.tour.playing = playing;
@@ -2162,6 +2176,7 @@ export class JapanMap3D {
     this._clearShowcaseVisuals();
     this.tour.showcase = null;
     this.map?.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+    if (this.train3dLayer) this.train3dLayer.setVisible(false);
     if (this.tour.marker) {
       this.tour.marker.remove();
       this.tour.marker = null;
