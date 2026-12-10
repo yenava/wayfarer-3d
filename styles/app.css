@@ -2605,36 +2605,52 @@ dialog.spot-dialog[open] {
   color: var(--pin-color, var(--accent-torii));
 }
 
-/* 3D 沿线飞行动态载具光标 */
+/* 3D 沿线飞行动态贴地微缩电车模型 */
 .tour-vehicle-marker.is-hidden {
   display: none !important;
 }
 
 .tour-vehicle-marker {
   position: relative;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--accent-torii);
-  border: 2.5px solid #fff;
-  box-shadow: 0 4px 14px rgba(198, 66, 47, 0.5);
+  width: 64px;
+  height: 96px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
   display: grid;
   place-items: center;
+  pointer-events: none;
 }
 
-.vehicle-ico {
-  font-size: 16px;
-  line-height: 1;
+.vehicle-model-rotator {
   position: relative;
   z-index: 2;
+  width: 44px;
+  height: 92px;
+  display: grid;
+  place-items: center;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.train-model-svg {
+  display: block;
+  width: 44px;
+  height: 92px;
+  overflow: visible;
 }
 
 .vehicle-pulse {
   position: absolute;
-  inset: -6px;
+  width: 68px;
+  height: 68px;
+  left: 50%;
+  top: 50%;
+  margin: -34px 0 0 -34px;
   border-radius: 50%;
-  border: 2px solid var(--accent-torii);
-  animation: vehiclePulse 1.6s ease-out infinite;
+  border: 1.5px solid rgba(198, 66, 47, 0.45);
+  background: radial-gradient(circle, rgba(198, 66, 47, 0.14) 0%, rgba(198, 66, 47, 0) 70%);
+  animation: vehiclePulse 1.8s ease-out infinite;
 }
 
 @keyframes vehiclePulse {

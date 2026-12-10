@@ -5,6 +5,97 @@ const OPENFREEMAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 const AWS_TERRARIUM_TILES = ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'];
 const MT_FUJI_COORDS = [138.7274, 35.3606]; // [lng, lat]
 
+function buildTrainModelSvg(mode = 'rail') {
+  // 按交通线路微调涂装色带（始终保持精致日式微缩双节电车模型）
+  const palette = {
+    shinkansen: { stripe: '#2563A8', accent: '#C6422F', roof: '#E9EEF4' },
+    scenicRail: { stripe: '#2B5B6C', accent: '#C87D32', roof: '#ECEAE3' },
+    bus: { stripe: '#C87D32', accent: '#C6422F', roof: '#F3EEE5' },
+  }[mode] || { stripe: '#C6422F', accent: '#2B5B6C', roof: '#EFECE6' };
+
+  // 车头朝上（正北 = 0deg），随路径航向角顺时针实时旋转
+  return `
+    <svg class="train-model-svg" viewBox="0 0 44 92" width="44" height="92" aria-hidden="true">
+      <defs>
+        <linearGradient id="tmHeadBeam" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stop-color="#FFF5C2" stop-opacity="0.72" />
+          <stop offset="100%" stop-color="#FFF5C2" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="tmBodyGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#D8D5CD" />
+          <stop offset="22%" stop-color="#FFFFFF" />
+          <stop offset="55%" stop-color="#F7F5F0" />
+          <stop offset="85%" stop-color="#E5E2DA" />
+          <stop offset="100%" stop-color="#C8C4BB" />
+        </linearGradient>
+        <linearGradient id="tmGlassGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#1E3142" />
+          <stop offset="55%" stop-color="#385B78" />
+          <stop offset="100%" stop-color="#172430" />
+        </linearGradient>
+        <filter id="tmShadow" x="-30%" y="-15%" width="160%" height="135%">
+          <feDropShadow dx="2" dy="3" stdDeviation="2.4" flood-color="#16212E" flood-opacity="0.42" />
+        </filter>
+      </defs>
+
+      <!-- 车头前方柔和探照灯光锥 -->
+      <polygon points="15,16 29,16 37,0 7,0" fill="url(#tmHeadBeam)" />
+
+      <g filter="url(#tmShadow)">
+        <!-- === 第一节车厢（车头控制车） === -->
+        <path d="M13,22 C13,14.5 17,11 22,11 C27,11 31,14.5 31,22 L31,51 C31,52.4 29.8,53.5 28.4,53.5 L15.6,53.5 C14.2,53.5 13,52.4 13,51 Z"
+              fill="url(#tmBodyGrad)" stroke="#556270" stroke-width="0.9" />
+        <!-- 车身双侧涂装腰线 -->
+        <path d="M13.5,23 L15.6,23 L15.6,52.8 L13.5,52.8 Z" fill="${palette.stripe}" />
+        <path d="M28.4,23 L30.5,23 L30.5,52.8 L28.4,52.8 Z" fill="${palette.stripe}" />
+        <!-- 车头流线饰带 -->
+        <path d="M14.2,21 C15.4,15.8 18.4,13.6 22,13.6 C25.6,13.6 28.6,15.8 29.8,21 L28,21.8 C26.6,17.8 24.4,16.4 22,16.4 C19.6,16.4 17.4,17.8 16,21.8 Z"
+              fill="${palette.stripe}" />
+        <!-- 驾驶室弧形全景挡风玻璃 -->
+        <path d="M15.8,21.5 C16.6,17.8 19,16.2 22,16.2 C25,16.2 27.4,17.8 28.2,21.5 L27.2,24.8 L16.8,24.8 Z"
+              fill="url(#tmGlassGrad)" />
+        <!-- 玻璃反光高光线 -->
+        <path d="M17.5,20.2 C18.8,18.2 20.6,17.6 22.8,17.8" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="1" stroke-linecap="round" />
+        <!-- 车顶立体空调机箱 -->
+        <rect x="17.4" y="28.5" width="9.2" height="11" rx="2" fill="${palette.roof}" stroke="#9BA6B2" stroke-width="0.8" />
+        <line x1="19.2" y1="31.5" x2="24.8" y2="31.5" stroke="#8C99A6" stroke-width="0.9" />
+        <line x1="19.2" y1="34" x2="24.8" y2="34" stroke="#8C99A6" stroke-width="0.9" />
+        <line x1="19.2" y1="36.5" x2="24.8" y2="36.5" stroke="#8C99A6" stroke-width="0.9" />
+        <!-- 车顶金属菱形受电弓 -->
+        <g stroke="#465463" stroke-width="1" fill="none" stroke-linecap="round">
+          <path d="M18.2,45.5 L22,42 L25.8,45.5 L22,49 Z" />
+          <line x1="17" y1="42" x2="27" y2="42" stroke="#2D3945" stroke-width="1.2" />
+        </g>
+        <!-- 双颗暖白车头大灯 -->
+        <circle cx="17.2" cy="14.6" r="1.4" fill="#FFF7C8" stroke="#EAB308" stroke-width="0.4" />
+        <circle cx="26.8" cy="14.6" r="1.4" fill="#FFF7C8" stroke="#EAB308" stroke-width="0.4" />
+
+        <!-- === 车厢连接风挡（黑色褶皱软连接） === -->
+        <rect x="15.8" y="53.4" width="12.4" height="3.8" rx="0.8" fill="#2A3440" />
+        <line x1="16.4" y1="55.3" x2="27.6" y2="55.3" stroke="#4A5868" stroke-width="0.7" />
+
+        <!-- === 第二节车厢（客厢尾车） === -->
+        <path d="M13,58.8 C13,57.6 14.2,56.8 15.6,56.8 L28.4,56.8 C29.8,56.8 31,57.6 31,58.8 L31,80.5 C31,84.8 27.6,87.5 22,87.5 C16.4,87.5 13,84.8 13,80.5 Z"
+              fill="url(#tmBodyGrad)" stroke="#556270" stroke-width="0.9" />
+        <!-- 二节涂装腰线 -->
+        <path d="M13.5,57.5 L15.6,57.5 L15.6,81.5 L13.5,81.5 Z" fill="${palette.stripe}" />
+        <path d="M28.4,57.5 L30.5,57.5 L30.5,81.5 L28.4,81.5 Z" fill="${palette.stripe}" />
+        <!-- 二节车顶空调与通风百叶 -->
+        <rect x="17.4" y="61.5" width="9.2" height="12.5" rx="2" fill="${palette.roof}" stroke="#9BA6B2" stroke-width="0.8" />
+        <line x1="19.2" y1="64.8" x2="24.8" y2="64.8" stroke="#8C99A6" stroke-width="0.9" />
+        <line x1="19.2" y1="67.6" x2="24.8" y2="67.6" stroke="#8C99A6" stroke-width="0.9" />
+        <line x1="19.2" y1="70.4" x2="24.8" y2="70.4" stroke="#8C99A6" stroke-width="0.9" />
+        <!-- 后窗深色玻璃 -->
+        <path d="M16.8,79.5 L27.2,79.5 L26.4,83 C25.2,84.2 23.8,84.8 22,84.8 C20.2,84.8 18.8,84.2 17.6,83 Z"
+              fill="url(#tmGlassGrad)" />
+        <!-- 车尾红宝石尾灯 -->
+        <circle cx="17.4" cy="85.4" r="1.2" fill="#EF4444" />
+        <circle cx="26.6" cy="85.4" r="1.2" fill="#EF4444" />
+      </g>
+    </svg>
+  `;
+}
+
 function toRad(deg) {
   return (deg * Math.PI) / 180;
 }
@@ -1267,16 +1358,29 @@ export class JapanMap3D {
 
     const first = samples[0];
     const lookAhead = this._sampleAtKm(Math.min(totalKm, 12))?.sample || first;
-    this.tour.smoothBearing = calcBearing(first.coord, lookAhead.coord);
+    const initBearing = calcBearing(first.coord, lookAhead.coord);
+    this.tour.smoothBearing = initBearing;
+    this.tour.vehicleBearing = initBearing;
+    this.tour.vehicleMode = first.mode || 'rail';
     this.tour.smoothZoom = 10.8;
     this.tour.smoothPitch = 63;
 
-    // 创建发光动态载具光标
+    // 创建贴地立体微缩电车模型光标（pitchAlignment & rotationAlignment 均为 map，自动贴合 3D 地面倾角并随轨道实时转向）
     const el = document.createElement('div');
     el.className = 'tour-vehicle-marker';
-    el.innerHTML = `<span class="vehicle-pulse"></span><span class="vehicle-ico">${first.icon}</span>`;
+    el.innerHTML = `
+      <span class="vehicle-pulse"></span>
+      <div class="vehicle-model-rotator" style="transform: rotate(${initBearing.toFixed(1)}deg);">
+        ${buildTrainModelSvg(first.mode)}
+      </div>
+    `;
     this.tour.markerEl = el;
-    this.tour.marker = new window.maplibregl.Marker({ element: el, anchor: 'center' })
+    this.tour.marker = new window.maplibregl.Marker({
+      element: el,
+      anchor: 'center',
+      pitchAlignment: 'map',
+      rotationAlignment: 'map',
+    })
       .setLngLat(first.coord)
       .addTo(this.map);
 
@@ -1874,12 +1978,21 @@ export class JapanMap3D {
   _updateCameraAndTrail(sample, idx) {
     if (!this.map) return;
 
-    // 1. 更新动态载具坐标与图标
+    // 1. 更新贴地微缩电车模型坐标、实时切线转向角与涂装
     if (this.tour.marker) {
       this.tour.marker.setLngLat(sample.coord);
-      const ico = this.tour.markerEl?.querySelector('.vehicle-ico');
-      if (ico && ico.textContent !== sample.icon) {
-        ico.textContent = sample.icon;
+      const shortAhead = this._sampleAtKm(Math.min(this.tour.totalKm, sample.km + 1.8))?.sample || sample;
+      if (haversineKm(sample.coord, shortAhead.coord) > 0.05) {
+        const instantHeading = calcBearing(sample.coord, shortAhead.coord);
+        this.tour.vehicleBearing = lerpAngle(this.tour.vehicleBearing ?? instantHeading, instantHeading, 0.24);
+      }
+      const rotator = this.tour.markerEl?.querySelector('.vehicle-model-rotator');
+      if (rotator) {
+        if (this.tour.vehicleMode !== sample.mode) {
+          this.tour.vehicleMode = sample.mode;
+          rotator.innerHTML = buildTrainModelSvg(sample.mode);
+        }
+        rotator.style.transform = `rotate(${(this.tour.vehicleBearing ?? 0).toFixed(1)}deg)`;
       }
     }
 
