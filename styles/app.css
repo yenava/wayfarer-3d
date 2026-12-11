@@ -2642,11 +2642,11 @@ dialog.spot-dialog[open] {
 
 .vehicle-pulse {
   position: absolute;
-  width: 68px;
-  height: 68px;
+  width: 46px;
+  height: 46px;
   left: 50%;
   top: 50%;
-  margin: -34px 0 0 -34px;
+  margin: -23px 0 0 -23px;
   border-radius: 50%;
   border: 1.5px solid rgba(198, 66, 47, 0.45);
   background: radial-gradient(circle, rgba(198, 66, 47, 0.14) 0%, rgba(198, 66, 47, 0) 70%);

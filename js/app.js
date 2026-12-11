@@ -11,7 +11,7 @@ import {
   buildGoogleMapsPlaceUrl,
 } from '../data/scheduleData.js?v=20261209q';
 import { REAL_PATHS, getPathMeta } from '../data/realPaths.js?v=20261209q';
-import { JapanMap3D } from './map3d.js?v=20261210c';
+import { JapanMap3D } from './map3d.js?v=20261211a';
 import { enrichRoute } from './routeIntelligence.js?v=20261209s';
 import {
   renderOverviewView as renderOverviewModule,

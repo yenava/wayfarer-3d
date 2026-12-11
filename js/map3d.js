@@ -1,6 +1,6 @@
 // MapLibre GL JS v5 3D 地形地貌 + 3D 城区建筑 + 电影级沿线飞行漫游引擎
 // 100% 开源免费数据：OpenFreeMap (3D 建筑与矢量底图) + AWS Open Data Terrarium (3D 地形 DEM)
-import { createTrain3DLayer } from './train3dLayer.js?v=20261210c';
+import { createTrain3DLayer } from './train3dLayer.js?v=20261211a';
 
 const OPENFREEMAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 const AWS_TERRARIUM_TILES = ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'];

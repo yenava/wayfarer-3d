@@ -397,9 +397,9 @@ export function createTrain3DLayer(id = 'tour-train-3d-model') {
       const mc = window.maplibregl.MercatorCoordinate.fromLngLat(state.lngLat, elevMeters);
       const meterScale = mc.meterInMercatorCoordinateUnits();
 
-      // 按当前缩放级别动态调整视觉缩放倍数：高空全景清晰大气，低空近景精致微缩！
+      // 按当前缩放级别动态调整视觉缩放倍数：精巧微缩铁路模型比例，既清晰辨识又不遮挡周边地标
       const zoom = state.map.getZoom();
-      const visualScale = Math.max(3.2, Math.min(240, 168 * Math.pow(2, 10.6 - zoom)));
+      const visualScale = Math.max(2.2, Math.min(125, 86 * Math.pow(2, 10.6 - zoom)));
       const s = meterScale * visualScale;
 
       const rad = (state.bearingDeg * Math.PI) / 180;
