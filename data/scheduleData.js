@@ -632,12 +632,176 @@ export const DOOR_TO_DOOR_DATA = {
       { type: 'walk', time: '4 分', text: '步入国际出发大厅办托运退税' },
     ],
   },
+
+  // ---------------- 奥飞驒 4 宿慢游版（okuhida-slow）门到门真实接驳 ----------------
+  'seg-k-kix-kyoto': {
+    doorDuration: '门到门 1h 30m',
+    shortDesc: '航站楼步 5 分 + HARUKA 直达京都 + 步 10 分抵酒店',
+    walkSummary: '总步行约 10 分钟（900 米，或出站打车 3 分钟）',
+    originQuery: 'Kansai International Airport Terminal 1',
+    destQuery: 'Onyado Nono Kyoto Shichijo Natural Hot Spring',
+    checkedNote: '关西 T1 二楼连廊直通 JR 站，HARUKA 直达京都站 30 号站台，拖大箱建议中央口打车 3 分钟直达酒店门前。',
+    steps: [
+      { type: 'walk', time: '约 5 分', text: '关西机场 T1 航站楼 2F 连廊 → JR 关西机场站 3/4 号站台' },
+      { type: 'rail', time: '1h 20m', text: 'JR 关空特急 HARUKA（直达）→ JR 京都站 30 号站台' },
+      { type: 'walk', time: '10 分 · 900m', text: '京都站中央口出站 → 步行（或打车 3 分）至「御宿野乃京都七条」' },
+    ],
+  },
+  'seg-k-kyoto-takayama': {
+    doorDuration: '门到门 3h 29m',
+    shortDesc: '京都站新干线 33 分至名古屋 + 换飞驒号 2h 25m 抵高山樱庵',
+    walkSummary: '总步行约 19 分钟（大箱已从京都黑猫直寄大阪，轻装换乘）',
+    originQuery: 'Onyado Nono Kyoto Shichijo Natural Hot Spring',
+    destQuery: 'Takayama Ouan',
+    checkedNote: '大行李箱已在 Day 3 晚寄往大阪，名古屋站新干线转 JR 在来线 11 号站台预留 15 分钟即可顺带买便当。',
+    steps: [
+      { type: 'walk', time: '10 分 · 750m', text: '御宿野乃京都七条 → JR 京都站新干线 12 号站台' },
+      { type: 'shinkansen', time: '33 分', text: '东海道新干线 Nozomi 希望号（直达）→ 名古屋站' },
+      { type: 'walk', time: '换乘 15 分', text: '名古屋站内通道至 JR 在来线 11 号站台（顺手买热便当）' },
+      { type: 'rail', time: '2h 25m', text: 'JR 特急「飞驒号 Hida」（右侧 C/D 靠窗看雪谷）→ JR 高山站' },
+      { type: 'walk', time: '5 分 · 350m', text: '高山站东口 → 步行至「高山樱庵」办入住' },
+    ],
+  },
+  'seg-k-takayama-shirakawago': {
+    doorDuration: '单程 55m（往返）',
+    shortDesc: '高山樱庵步 5 分至浓飞巴士总站 + 高速巴士 50 分直达白川乡',
+    walkSummary: '单程步行仅 5 分钟（高山樱庵出门即达巴士中心）',
+    originQuery: 'Takayama Ouan',
+    destQuery: 'Shirakawa-go Bus Terminal',
+    checkedNote: '2/6 除夕务必提前 30 天整（1/6 09:00）在 Japan Bus Online 抢订往返指定席。',
+    steps: [
+      { type: 'walk', time: '5 分 · 350m', text: '高山樱庵 → 高山浓飞巴士中心 4 号站台' },
+      { type: 'bus', time: '50 分', text: '浓飞高速巴士（全席指定）→ 白川乡合掌村巴士总站' },
+    ],
+  },
+  'seg-k-takayama-okuhida': {
+    doorDuration: '门到门 1h 10m',
+    shortDesc: '高山樱庵步 5 分 + 浓飞巴士 60 分直达平汤温泉深山樱庵',
+    walkSummary: '总步行约 10 分钟（全线免抢票、随到随上）',
+    originQuery: 'Takayama Ouan',
+    destQuery: 'Miyama Ouan Okuhida Onsen',
+    checkedNote: '浓飞巴士平汤线每小时 1 班（如 10:40 / 11:40 发车），在「平汤温泉」站下车步行 5 分钟即达深山樱庵。',
+    steps: [
+      { type: 'walk', time: '5 分 · 350m', text: '高山樱庵 → 高山浓飞巴士中心 5 号站台' },
+      { type: 'bus', time: '1h 00m', text: '浓飞巴士「平汤 · 新穗高线」→ 平汤温泉巴士总站' },
+      { type: 'walk', time: '5 分 · 380m', text: '平汤温泉总站 → 步行至「匠之宿 深山樱庵」寄存双肩包' },
+    ],
+  },
+  'seg-k-okuhida-shinhotaka': {
+    doorDuration: '单程 38m（往返）',
+    shortDesc: '深山樱庵步 5 分 + 浓飞巴士 33 分直达新穗高双层缆车站',
+    walkSummary: '单程步行 5 分钟（住奥飞驒比从高山出发省 2 小时往返！）',
+    originQuery: 'Miyama Ouan Okuhida Onsen',
+    destQuery: 'Shinhotaka Ropeway',
+    checkedNote: '平汤发往新穗高缆车每小时 1 班，可根据当天早晨山顶 Webcam 实况弹性选择 D7 下午或 D8 上午冲顶。',
+    steps: [
+      { type: 'walk', time: '5 分 · 380m', text: '深山樱庵 → 平汤温泉巴士总站 1 号站台' },
+      { type: 'bus', time: '33 分', text: '浓飞巴士「新穗高线」→ 终点「新穗高缆车站」' },
+    ],
+  },
+  'seg-k-okuhida-osaka': {
+    doorDuration: '门到门约 5h 15m',
+    shortDesc: '平汤巴士 1h 回高山 + 飞驒号 2h25m 至名古屋 + 新干线 50m 抵大阪本町',
+    walkSummary: '总步行约 18 分钟（全程仅背轻便双肩包，抵大阪大堂领大箱）',
+    originQuery: 'Miyama Ouan Okuhida Onsen',
+    destQuery: 'Tokyu Stay Osaka Hommachi',
+    checkedNote: '建议 09:30 从平汤巴士总站出发，10:30 抵高山站买飞驒牛寿司便当，无缝换乘 11:02 飞驒号 → 13:33 名古屋 → 13:52 新干线 → 14:42 新大阪。',
+    steps: [
+      { type: 'walk', time: '5 分 · 380m', text: '深山樱庵 → 平汤温泉巴士总站（搭约 09:30 班次）' },
+      { type: 'bus', time: '1h 00m', text: '浓飞巴士 → 高山浓飞巴士中心（紧邻 JR 高山站）' },
+      { type: 'walk', time: '换乘 25 分', text: 'JR 高山站购飞驒牛热便当，入站候车' },
+      { type: 'rail', time: '2h 25m', text: 'JR 特急「飞驒号 Hida」→ 名古屋站' },
+      { type: 'shinkansen', time: '50 分', text: '东海道新干线 Nozomi 希望号 → 新大阪站' },
+      { type: 'rail', time: '15 分', text: '大阪地铁御堂筋线 → 本町站（步行 3 分抵东急 Stay 领大箱）' },
+    ],
+  },
+  'seg-k-osaka-kix': {
+    doorDuration: '门到门 55m',
+    shortDesc: '本町地铁 2 站抵难波 + 南海特急蓝武士 Rapi:t 38 分直达机场',
+    walkSummary: '总步行约 9 分钟（全站电梯齐全，推大行李箱顺畅）',
+    originQuery: 'Tokyu Stay Osaka Hommachi',
+    destQuery: 'Kansai International Airport Terminal 1',
+    checkedNote: '南海难波站检票口就在高岛屋 3F，Rapi:t 全车指定席自带专属行李架，比机场大巴更准点不堵车。',
+    steps: [
+      { type: 'walk', time: '3 分', text: '东急 Stay 大阪本町 → 地铁本町站' },
+      { type: 'rail', time: '5 分', text: '御堂筋线（2 站）→ 难波站，依路标步 5 分至南海难波站' },
+      { type: 'rail', time: '38 分', text: '南海特急 Rapi:t（全席指定）→ 关西国际机场站 T1' },
+    ],
+  },
 };
 
 // ============================================================================
 // 二、融合式每日时间轴（每件事只出现 1 次：自动绑定 transitId / spotId / stayId）
 // ============================================================================
 export const ROUTE_SCHEDULES = {
+  // ---------------- 最新主推：11天京都 + 高山 + 奥飞驒温泉 4 宿慢游版（okuhida-slow） ----------------
+  'okuhida-slow': {
+    1: [
+      { time: '午后出发', kind: 'transit', transitId: 'seg-k-hkg-kix', title: '香港 → 大阪关西机场（参考直飞航班）' },
+      { time: '20:16–21:46', kind: 'transit', transitId: 'seg-k-kix-kyoto', title: '关西机场 → 御宿野乃京都七条（HARUKA 直达）' },
+      { time: '22:00 入住', kind: 'stay', stayId: 'stay-k-kyoto', note: '泡天然温泉「莲花之汤」+ 免费夜宵酱油拉面' },
+    ],
+    2: [
+      { time: '08:45–11:30', kind: 'spot', spotId: 'spot-k-kiyomizu', note: '打车直上清水道山门，一路下坡漫步二年坂三年坂' },
+      { time: '12:00–14:00', kind: 'meal', title: '东山/河原町暖胃午餐 + 咖啡甜品小憩' },
+      { time: '16:30–18:30', kind: 'spot', spotId: 'spot-k-gion', note: '蓝调时刻逛祇园花见小路、白川巽桥与鸭川暮色' },
+      { time: '19:00–20:30', kind: 'meal', title: '先斗町/四条高口碑京都和牛寿喜烧晚餐' },
+      { time: '当晚续住', kind: 'stay', stayId: 'stay-k-kyoto' },
+    ],
+    3: [
+      { time: '09:00–11:45', kind: 'spot', spotId: 'spot-k-arashiyama', note: 'JR 嵯峨野线 17 分直达岚山，漫步静谧竹林与天龙寺' },
+      { time: '11:45–13:30', kind: 'spot', spotId: 'spot-k-togetsukyo', note: '桂川渡月桥冬影 + 河畔热咖啡与岚山汤豆腐午餐' },
+      { time: '15:00–16:45', kind: 'spot', spotId: 'spot-k-fushimi', note: '午后斜阳漫步伏见稻荷千本鸟居' },
+      { time: '19:30 前寄箱', kind: 'meal', title: '在御宿野乃前台将大行李箱黑猫直寄 Day 9 大阪东急 Stay 本町' },
+      { time: '当晚续住', kind: 'stay', stayId: 'stay-k-kyoto' },
+    ],
+    4: [
+      { time: '08:50–12:20', kind: 'transit', transitId: 'seg-k-kyoto-takayama', title: '御宿野乃 → 高山樱庵（新干线+飞驒号雪谷观景）' },
+      { time: '13:00–16:30', kind: 'spot', spotId: 'spot-k-oldtown', note: '寄存背包后漫步江户三町古街、品飞驒牛寿司与清酒' },
+      { time: '17:30–19:30', kind: 'meal', title: '高山「味藏天国 / 丸明」炭火 A5 飞驒牛晚餐' },
+      { time: '当晚下榻', kind: 'stay', stayId: 'stay-k-takayama', note: '入住高山樱庵（连住 3 晚），享顶楼免费包场雪景私汤' },
+    ],
+    5: [
+      { time: '08:50–09:40', kind: 'transit', transitId: 'seg-k-takayama-shirakawago', title: '高山樱庵 → 白川乡合掌村（浓飞巴士往返）' },
+      { time: '09:45–14:30', kind: 'spot', spotId: 'spot-k-shirakawago', note: '除夕赏雪！城山展望台全景 + 和田家围炉 + 三小屋雪景' },
+      { time: '16:30–18:00', kind: 'spot', spotId: 'spot-k-bridge', note: '乘 14:35/15:15 巴士返高山，逛宫川中桥雪夜' },
+      { time: '19:00 除夕跨年', kind: 'stay', stayId: 'stay-k-takayama', note: '享用高山飞驒牛暖锅除夕夜 + 顶楼露天私汤跨年' },
+    ],
+    6: [
+      { time: '睡到自然醒', kind: 'meal', title: '正月初一不赶车！慵懒晨起泡个早汤再出门' },
+      { time: '09:45–12:15', kind: 'spot', spotId: 'spot-k-morning-market', note: '逛宫川朝市吃烤飞驒牛串、手冲咖啡 + 高山阵屋雪庭' },
+      { time: '14:00–16:30', kind: 'spot', spotId: 'spot-k-sake-chill', note: '百年清酒造自助试饮 + 町屋咖啡馆窗边看雪发呆' },
+      { time: '当晚续住', kind: 'stay', stayId: 'stay-k-takayama', note: '第三晚零打包挪窝，悠闲休整为奥飞驒秘汤蓄力' },
+    ],
+    7: [
+      { time: '10:35–11:45', kind: 'transit', transitId: 'seg-k-takayama-okuhida', title: '高山樱庵 → 奥飞驒平汤温泉（仅 1 小时直达雪谷）' },
+      { time: '12:30–14:45', kind: 'spot', spotId: 'spot-k-hirayu-falls', note: '探访平汤大瀑布冬季冰瀑（如今天大晴也可直接先上新穗高缆车！）' },
+      { time: '15:00 入住', kind: 'spot', spotId: 'spot-k-miyama-onsen', note: '入住「匠之宿 深山樱庵」，先泡首轮露天雪见秘汤' },
+      { time: '18:00 会席晚餐', kind: 'stay', stayId: 'stay-k-okuhida', note: '周一全平日价连住 2 晚，享飞驒牛朴叶味噌一泊二食' },
+    ],
+    8: [
+      { time: '08:50–09:28', kind: 'transit', transitId: 'seg-k-okuhida-shinhotaka', title: '平汤温泉 → 新穗高双层缆车站（往返 · 单程仅 33 分）' },
+      { time: '09:30–13:00', kind: 'spot', spotId: 'spot-k-shinhotaka', note: '视天气登 2,156m 雪峰展望台，走 3 米雪之回廊打卡山顶邮筒' },
+      { time: '14:30–17:30', kind: 'spot', spotId: 'spot-k-okuhida-relax', note: '返旅馆二刷雪见私汤（如遇大风停运可无缝切换「平汤之森」16 汤）' },
+      { time: '当晚续住', kind: 'stay', stayId: 'stay-k-okuhida', note: '连住第 2 晚不重样会席晚餐，彻底沉浸深山秘汤' },
+    ],
+    9: [
+      { time: '09:30–14:45', kind: 'transit', transitId: 'seg-k-okuhida-osaka', title: '奥飞驒平汤 → 经高山换飞驒号+新干线返大阪本町' },
+      { time: '15:00 领回大箱', kind: 'stay', stayId: 'stay-k-osaka', note: '东急 Stay 大堂直接领回京都寄来的大箱子，房内洗烘冬衣' },
+      { time: '17:30–20:30', kind: 'spot', spotId: 'spot-k-dotonbori', note: '步行逛心斋桥、打卡道顿堀夜景与蟹道乐/章鱼烧' },
+    ],
+    10: [
+      { time: '09:45–11:30', kind: 'spot', spotId: 'spot-k-osaka-castle', note: '大阪城公园早梅与天守阁（或改去黑门市场吃海鲜早午餐）' },
+      { time: '13:30–19:30', kind: 'spot', spotId: 'spot-k-umeda-shop', note: '心斋桥/梅田百货电器药妆集中退税采购 + 蓝天大厦日落夜景' },
+      { time: '当晚续住', kind: 'stay', stayId: 'stay-k-osaka', note: '轻松整理战利品装箱打包，准备明日午后返港' },
+    ],
+    11: [
+      { time: '10:00–10:55', kind: 'transit', transitId: 'seg-k-osaka-kix', title: '大阪东急 Stay → 关西国际机场 T1（南海 Rapi:t）' },
+      { time: '11:00–13:15', kind: 'spot', spotId: 'spot-k-kix-return', note: '托运退税 + 关西 T1 免税店最后补货日本零食与清酒' },
+      { time: '午后返港', kind: 'transit', transitId: 'seg-k-kix-hkg', title: '大阪关西 → 香港（参考直飞航班）' },
+    ],
+  },
+
   // ---------------- 改法 A：11天白川乡 + 松本 + 富士山（fuji-matsumoto） ----------------
   'fuji-matsumoto': {
     1: [

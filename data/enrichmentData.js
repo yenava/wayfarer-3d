@@ -524,6 +524,62 @@ export const SPOT_GUIDE_RULES = [
     },
   },
   {
+    match: /深山樱庵|Miyama Ouan/,
+    guide: {
+      rating: 4.9,
+      priority: 'must',
+      bestTime: '15:00 入住至次日 11:00（傍晚雪见露天私汤 + 飞驒牛炭火会席）',
+      openHours: '入住 15:00 后 / 退房 11:00 前（温泉全天分段开放）',
+      openRange: [0, 24],
+      ticketLocal: '住客全包免费私汤与一泊二食',
+      ticketRmb: 0,
+      reservation: { required: true, leadDays: 90, note: '共立集团口碑名宿，春节周一/周二平日性价比极高，建议提前 2–3 个月锁可免费取消房型' },
+      crowdLevel: '低（深山秘汤极度静谧）',
+      weatherDependency: 'low',
+      seasonFit: '冬季王牌：雪花直落头顶泡乳白天然泉，连住两晚不赶退房才算真度假。',
+      coreExperience: '全馆榻榻米光脚漫步、无限次泡 4 间免费露天/内汤私汤、大雪围炉品飞驒牛朴叶味噌会席。',
+      innerRoute: '平汤巴士总站步行 5 分钟入住 → 15:30 抢泡雪见包场私汤 → 17:30 飞驒牛会席晚餐 → 22:00 免费夜鸣拉面',
+      photoSpots: [
+        { name: '旅馆木构迎宾玄关与雪松中庭', tip: '傍晚暖灯初亮配厚雪屋檐极有《千与千寻》温泉旅馆氛围（浴场内禁拍）', azimuth: '东' },
+      ],
+      pitfalls: '一泊二食晚餐分 17:30 与 20:00 两档，建议 15:30 前抵达旅馆优先选 17:30 档，饭后留足时间泡汤和吃夜宵拉面。',
+      elevationM: 1255,
+      walkKm: 0.6,
+      ascentM: 10,
+      verifiedAt: '2026-12-13',
+      source: '共立度假村深山樱庵官网',
+      confidence: 'verified',
+    },
+  },
+  {
+    match: /平汤大瀑布|冰瀑/,
+    guide: {
+      rating: 4.6,
+      priority: 'recommended',
+      bestTime: '09:30–14:30（晴日蓝冰通透，积雪最厚时气势磅礴）',
+      openHours: '全天开放（冬季步道路面湿滑建议日落前前往）',
+      openRange: [8, 17],
+      ticketLocal: '免费',
+      ticketRmb: 0,
+      reservation: { required: false, note: '免预约，从平汤温泉步行约 25 分钟或乘局部雪地接驳车/打车 5 分钟' },
+      crowdLevel: '低',
+      weatherDependency: 'medium',
+      seasonFit: '2 月限定奇观：落差 64 米的瀑布在严寒中冻结成巨大浅蓝色冰柱！',
+      coreExperience: '漫步北阿尔卑斯雪林秘径，近距离仰望日本百选瀑布之一的巨型冬日冰瀑。',
+      innerRoute: '平汤温泉街 → 森林雪道漫步（约 1.5km）→ 平汤大瀑布展望台 → 返程泡足汤暖身',
+      photoSpots: [
+        { name: '瀑布正面木栈展望台', tip: '用广角竖拍能完整收进 64 米垂挂蓝冰瀑与雪松前景', azimuth: '南' },
+      ],
+      pitfalls: '冬季步道常有深雪与结冰坡道，必须穿防滑雪地靴或简易冰爪；遇大暴雪道路封闭时可直接在旅馆泡汤看雪。',
+      elevationM: 1340,
+      walkKm: 3.0,
+      ascentM: 90,
+      verifiedAt: '2026-12-13',
+      source: '奥飞驒温泉乡观光协会',
+      confidence: 'verified',
+    },
+  },
+  {
     match: /平汤|奥飞驒/,
     guide: {
       rating: 4.7,
@@ -1082,6 +1138,34 @@ export const STAY_DETAILS_RULES = [
     },
   },
   {
+    match: /深山樱庵|Miyama Ouan/,
+    details: {
+      photoType: 'area_view',
+      photoLabel: '奥飞驒平汤雪国温泉景观示意（房型以预订页实拍为准）',
+      areaName: '奥飞驒平汤温泉秘境（平汤巴士总站步行 5 分钟）',
+      areaPros: [
+        '平汤温泉站下车步行 5 分钟即达，次日去新穗高缆车单程仅 33 分钟、视天气随时出发零压力',
+        '共立度假村高端系列「匠之宿」：一泊二食含飞驒牛炭火会席，附带 4 间免费包场雪见私汤与露天大浴场',
+        '安排在周一/周二平日连住 2 晚，完美避开周末溢价，次日睡到自然醒不必赶 10 点退房',
+      ],
+      areaCons: [
+        '深山温泉乡夜间几乎无外部餐厅与商业，务必直接预订「一泊二食（含早晚餐）」房型',
+        '春节期间极其抢手，需至少提前 2–3 个月在官网/Agoda/携程锁定可免费取消房型',
+      ],
+      roomSpec: '和风榻榻米客房/带天然温泉半露天风吕房 · 约 26–38㎡',
+      bedType: '双床 1.1m×2 或 传统和式榻榻米铺床',
+      meals: '强烈推荐「一泊二食」含飞驒牛朴叶味噌/炭火会席晚餐 + 丰盛和式早餐 + 免费夜鸣拉面与饮品',
+      facilities: ['4 间免费包场私汤（2 间露天雪见+2 间内汤）', '男女雪见露天大浴场', '全馆纯木榻榻米', '免费夜宵拉面与养乐多'],
+      checkInOut: '入住 15:00 后 / 退房 11:00 前（建议 16:30 前办入住以选理想晚餐档）',
+      cancelPolicy: '通常入住前 4–7 天免费取消（旺季以订单页面为准）',
+      extraTaxes: '温泉入汤税 JPY 150/人/晚（退房前台现付）',
+      nearby: '步行 5 分钟至平汤巴士总站与「平汤之森」森林大温泉，步行 25 分钟可达平汤大瀑布冰瀑',
+      backups: ['平汤馆（Hirayukan，经典老牌大露天池）', '冈田旅馆和乐亭（平汤高口碑一泊二食）'],
+      verifiedAt: '2026-12-13',
+      confidence: 'verified',
+    },
+  },
+  {
     match: /水明馆/,
     details: {
       photoType: 'room',
@@ -1234,6 +1318,32 @@ export const CLIMATE_ZONES = {
 // 五、交通通票 vs 单独购票成本对比（按路线 ID 提供精准测算）
 // ============================================================================
 export const PASS_COMPARISONS = {
+  'okuhida-slow': {
+    recommendation: '按段单买 JR + 高山买「奥飞驒丸 2 日通票（含巴士+新穗高缆车）」，最省钱省心！',
+    verifiedAt: '2026-12-13',
+    options: [
+      {
+        name: '方案 1：按段单买 + 奥飞驒丸 2 日通票（推荐）',
+        totalLocal: '约 JPY 35,200（含全部机场快线+新干线+飞驒号+白川乡/奥飞驒巴士）',
+        totalRmb: 1690,
+        verdict: 'recommended',
+        pros: [
+          '奥飞驒丸 2 日通票（约 JPY 6,800）全包高山↔平汤↔新穗高巴士与双层空中缆车往返，比单买省约 ¥120/人',
+          '京都↔名古屋与名古屋↔新大阪可直乘最快 Nozomi 希望号新干线，衔接时间最丝滑',
+          '比跨去富士山河口湖/东京的方案直接省下 ¥500–800/人交通费且少坐近 5 小时车',
+        ],
+        cons: ['白川乡浓飞巴士仍需发车前 30 天整单独预约指定席'],
+      },
+      {
+        name: '方案 2：JR 高山北陆地区周游券 5 日（JPY 19,800）+ 补差',
+        totalLocal: '约 JPY 34,800（需补京都↔名古屋新干线差价或改经敦贺/金泽）',
+        totalRmb: 1670,
+        verdict: 'alternative',
+        pros: ['覆盖大阪/京都↔敦贺↔金泽↔白川乡↔高山↔名古屋全段（含白川乡巴士！）'],
+        cons: ['不含东海道新干线（京都↔名古屋↔大阪）且不含奥飞驒/新穗高，按本路线原走法反而要多换乘'],
+      },
+    ],
+  },
   'fuji-matsumoto': {
     recommendation: '单买票 + 外国人 HARUKA 优惠票（最省钱，比全国 JR Pass 省超 ¥1,200/人！）',
     verifiedAt: '2026-12-09',

@@ -10,9 +10,9 @@
  * - renderSpotGuideSection()  渐进式景点深度攻略片段（用于地图浮卡与高清灯箱）
  */
 
-import { TRANSPORT_MODES } from '../data/routesData.js?v=20261209q';
-import { buildGoogleMapsPlaceUrl } from '../data/scheduleData.js?v=20261209q';
-import { buildDetailedBudget, compareAllRoutes } from './routeIntelligence.js?v=20261209s';
+import { TRANSPORT_MODES } from '../data/routesData.js?v=20261213a';
+import { buildGoogleMapsPlaceUrl } from '../data/scheduleData.js?v=20261213a';
+import { buildDetailedBudget, compareAllRoutes } from './routeIntelligence.js?v=20261213a';
 
 function esc(str) {
   return String(str ?? '')

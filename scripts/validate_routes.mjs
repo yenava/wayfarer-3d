@@ -295,4 +295,4 @@ if (errors.length) {
   process.exit(1);
 }
 
-console.log('\n✅ 全部 6 套路线结构、3D 连续性、预算守恒与旅行可执行性业务规则校验通过！');
+console.log(`\n✅ 全部 ${Object.keys(ROUTES).length} 套路线结构、3D 连续性、预算守恒与旅行可执行性业务规则校验通过！`);

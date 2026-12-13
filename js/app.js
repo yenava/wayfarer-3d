@@ -3,16 +3,16 @@ import {
   DEFAULT_ROUTE_ID,
   TRANSPORT_MODES,
   MAP_PRESETS,
-} from '../data/routesData.js?v=20261209q';
+} from '../data/routesData.js?v=20261213a';
 import {
   DOOR_TO_DOOR_DATA,
   ROUTE_SCHEDULES,
   buildGoogleMapsDirUrl,
   buildGoogleMapsPlaceUrl,
-} from '../data/scheduleData.js?v=20261209q';
-import { REAL_PATHS, getPathMeta } from '../data/realPaths.js?v=20261209q';
+} from '../data/scheduleData.js?v=20261213a';
+import { REAL_PATHS, getPathMeta } from '../data/realPaths.js?v=20261213a';
 import { JapanMap3D } from './map3d.js?v=20261211a';
-import { enrichRoute } from './routeIntelligence.js?v=20261209s';
+import { enrichRoute } from './routeIntelligence.js?v=20261213a';
 import {
   renderOverviewView as renderOverviewModule,
   renderTransitView as renderTransitModule,
@@ -20,7 +20,7 @@ import {
   renderBudgetView as renderBudgetModule,
   renderPrepView as renderPrepModule,
   buildSpotGuideHtml,
-} from './views.js?v=20261209t';
+} from './views.js?v=20261213a';
 
 function getSegPath(seg) {
   return (seg && REAL_PATHS[seg.id]) || seg.path;
@@ -139,7 +139,7 @@ function saveMapEngineState(engine) {
 }
 function loadRouteState() {
   try {
-    const saved = localStorage.getItem('jp-trip-2027-route-v5');
+    const saved = localStorage.getItem('jp-trip-2027-route-v6');
     return saved && ROUTES[saved] ? saved : DEFAULT_ROUTE_ID;
   } catch {
     return DEFAULT_ROUTE_ID;
@@ -148,7 +148,7 @@ function loadRouteState() {
 
 function saveRouteState(id) {
   try {
-    localStorage.setItem('jp-trip-2027-route-v5', id);
+    localStorage.setItem('jp-trip-2027-route-v6', id);
   } catch {
     // 忽略隐私模式限制
   }
@@ -423,11 +423,16 @@ function getLabelOffsetCoord(seg, detailed) {
       seg.id === 'seg-c-kix-kyoto' ||
       seg.id === 'seg-f-kix-kyoto' ||
       seg.id === 'seg-h-kix-kyoto' ||
-      seg.id === 'seg-m-kix-kyoto')
+      seg.id === 'seg-m-kix-kyoto' ||
+      seg.id === 'seg-k-kix-kyoto')
   ) {
     mid = [34.78, 135.34];
-  } else if (!detailed && (seg.id === 'seg-f-kyoto-takayama' || seg.id === 'seg-m-kyoto-takayama')) {
+  } else if (!detailed && (seg.id === 'seg-f-kyoto-takayama' || seg.id === 'seg-m-kyoto-takayama' || seg.id === 'seg-k-kyoto-takayama')) {
     mid = [35.66, 136.32];
+  } else if (!detailed && seg.id === 'seg-k-takayama-okuhida') {
+    mid = [36.24, 137.46];
+  } else if (!detailed && seg.id === 'seg-k-okuhida-osaka') {
+    mid = [35.06, 136.52];
   } else if (!detailed && seg.id === 'seg-f-takayama-fuji') {
     mid = [36.06, 138.68];
   } else if (!detailed && seg.id === 'seg-f-fuji-tokyo') {

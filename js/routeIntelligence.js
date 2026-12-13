@@ -19,8 +19,8 @@ import {
   PASS_COMPARISONS,
   RISK_TEMPLATES,
   DEFAULT_JAPAN_WINTER_HANDBOOK,
-} from '../data/enrichmentData.js?v=20261209q';
-import { getPathMeta } from '../data/realPaths.js?v=20261209q';
+} from '../data/enrichmentData.js?v=20261213a';
+import { getPathMeta } from '../data/realPaths.js?v=20261213a';
 
 // 解析路线出发日期（兼容 "2027.02.02 – 02.12" / "2027-05-01" 等格式）
 export function parseStartDate(dateRange) {
